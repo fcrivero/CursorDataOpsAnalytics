@@ -2,7 +2,7 @@
 
 **Owner:** Fernando Rivero  
 **Last updated:** 2026-11-30  
-**Next item number:** 38
+**Next item number:** 39
 
 ## Rules
 
@@ -60,6 +60,7 @@
 35. Clarify from MSTR vendor effort and timeline for container-based migration
 36. Plan Thanksgiving and Christmas on-call availability and SKRULL/Analytics holiday coverage
 37. Send notes and questions to MSTR vendor for container-based planning
+38. Complete the review of the DQ checks and provide feedback on what should be retained, changed, or removed
 
 ---
 
@@ -67,4 +68,4 @@
 
 **Done:** 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23  
 **In progress:** 24, 25, 26  
-**Open:** 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37
+**Open:** 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38
