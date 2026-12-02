@@ -27,6 +27,7 @@ These rules keep the list ordered and gap-free after every edit:
 - **Consolidate → merge + delete duplicate:** when two items are duplicates, merge them into one line (keep all links) and delete the duplicate. **Never** leave placeholder lines like "Consolidated into #X".
 - **In progress:** when the user asks to mark an item as in progress, add the legend `**In progress**` at the start of the line (right after the number), before the item text — e.g. `17. **In progress** Create a DataOps distribution list…` — then **resort + renumber** so in-progress items sit in the middle tier (after Done, before not-started Open). In-progress items are not done. Remove the legend when the item is completed (cross it out and resort) or when the user asks to clear it.
 - Always update the **"Next item number"** header and the **Summary** (Done / In progress / Open) after resorting.
+- **Implicit add:** the word "add" is optional. Treat any message that is a task or description as a new item to add, unless it is a recognized command — `cross`, `mark in progress`, `consolidate`, `delete`, `rename`, `update`, `show`, or a monthly rollover. When a message lists several such tasks, add each as its own item.
 
 ---
 
