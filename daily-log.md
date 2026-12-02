@@ -2,7 +2,7 @@
 
 **Owner:** Fernando Rivero  
 **Last updated:** 2026-12-01  
-**Next item number:** 13
+**Next item number:** 14
 
 ## Rules
 
@@ -35,6 +35,7 @@
 10. Schedule meeting with Riyaz and Praveen Alur to discuss MSTR container-based migration — [MS Teams thread: Alur, Praveen, +3](https://teams.microsoft.com/l/chat/19%3Aa5be0e28b2db4b89a4151d2e4513d953%40thread.v2/conversations?context=%7B%22contextType%22%3A%22chat%22%7D)
 11. Clarify from MSTR vendor effort and timeline for container-based migration
 12. Review [ADM Long-Run Alert Change Review — Segmentation and Targeting 2026-11-16](https://disney-enterprise.atlassian.net/wiki/spaces/adtargeting/pages/3209120557/ADM+Long-Run+Alert+Change+Review+Segmentation+and+Targeting+2026-11-16) and schedule a meeting with DataOps to go through proposed changes by ADM Audience Team — [MS Thread: Audience SLA threshold alignment](https://teams.microsoft.com/l/chat/19%3Ameeting_OWY0N2EwYTYtMDIyNC00MmFmLThhZWItNDJiMzQ4ZWE0NDMy%40thread.v2/conversations?context=%7B%22contextType%22%3A%22chat%22%7D)
+13. Fill Opex initiatives — [MS Thread: Kumari, Ritika — Request to fill the Opex…](https://teams.microsoft.com/l/message/19:4fc48b6a3b0d45939442bbd8db980469@thread.v2/1796208365839?context=%7B%22contextType%22%3A%22chat%22%7D) — [Google Sheets](https://docs.google.com/spreadsheets/d/17FfAABFBKrPNBiV_uvSABX9jycscA2a6tfhptU3EKGU/edit?usp=sharing)
 
 ---
 
@@ -42,4 +43,4 @@
 
 **Done:** (none yet — November's completed items are in [`november-log.md`](november-log.md))  
 **In progress:** 1, 2, 3  
-**Open:** 4, 5, 6, 7, 8, 9, 10, 11, 12
+**Open:** 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
