@@ -1,4 +1,8 @@
-"""Check 7 — Jira Priority must be P1 when MISSED_SLA=Y or INC_NUMBER is a real incident."""
+"""Check 7 — Jira Priority (reporting helpers only; no automated P1 enforcement).
+
+Squad assigns P1–P5 per ADINC Incident Priority Framework. Audit does **not** flag
+Jira Priority for MISSED_SLA=Y, real INC_NUMBER, or any other description trigger.
+"""
 
 from __future__ import annotations
 
@@ -46,13 +50,9 @@ def inc_number_triggers_p1(created: str | None) -> bool:
 
 
 def requires_p1(found: dict[str, str], created: str | None = None) -> tuple[bool, list[str]]:
-    triggers: list[str] = []
-    if is_missed_sla_y(found):
-        triggers.append("MISSED_SLA=Y")
-    inc = (found.get("INC_NUMBER") or "").strip()
-    if is_real_inc_number(inc) and inc_number_triggers_p1(created):
-        triggers.append(f"INC_NUMBER={inc}")
-    return bool(triggers), triggers
+    """Deprecated gate — always off (Nov 2026: no P1 enforcement in audit)."""
+    _ = found, created
+    return False, []
 
 
 def check_jira_priority(
@@ -60,20 +60,9 @@ def check_jira_priority(
     priority: str | None,
     created: str | None = None,
 ) -> tuple[bool, str]:
-    """Return (flagged, comments). Uses description fields + Jira Priority field."""
-    must_p1, triggers = requires_p1(found, created)
-    if not must_p1:
-        return False, "Priority rules not applicable"
-
-    actual = normalize_jira_priority(priority) or "(empty)"
-    if actual.upper() == REQUIRED_PRIORITY:
-        return False, "Jira Priority=P1 (required)"
-
-    trigger_text = "; ".join(triggers)
-    return True, (
-        f"Jira Priority must be {REQUIRED_PRIORITY} ({trigger_text}); "
-        f"got {actual}"
-    )
+    """Never flags. Priority is squad-owned; see Priority Framework."""
+    _ = found, priority, created
+    return False, "Jira Priority not audited (squad assigns P1–P5)"
 
 
 def explain_priority_failure(comments: str) -> str:
@@ -83,14 +72,13 @@ def explain_priority_failure(comments: str) -> str:
 
 
 def format_inc_for_output(inc_number: str | None, created: str | None = None) -> str:
-    """Table cell: real ServiceNow INC includes (Customer Impacted) when P1 INC rule applies."""
+    """Table cell: INC_NUMBER for display (no implied P1)."""
+    _ = created
     inc = (inc_number or "").strip()
     if not inc:
         return "—"
     if is_real_inc_number(inc):
-        if inc_number_triggers_p1(created):
-            return f"{inc} (Customer Impacted)"
-        return f"{inc} (legacy SNOW migration — INC does not require P1)"
+        return inc
     return inc
 
 

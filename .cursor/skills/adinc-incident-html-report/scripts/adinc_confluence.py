@@ -28,7 +28,9 @@ def confluence_get_storage(page_id: str, auth_header: str) -> str:
         raise RuntimeError(f"HTTP {exc.code}: {body}") from exc
     except URLError as exc:
         raise RuntimeError(str(exc.reason or exc)) from exc
-    storage = (data.get("body") or {}).get("storage", {}).get("value")
+    except (TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
+        raise RuntimeError(str(exc)) from exc
+    storage = ((data.get("body") or {}).get("storage") or {}).get("value")
     if not storage:
         raise RuntimeError("empty body.storage in Confluence response")
     return storage

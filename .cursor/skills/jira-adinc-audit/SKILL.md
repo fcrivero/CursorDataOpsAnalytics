@@ -5,8 +5,9 @@ description: >-
   invalid placeholder values (TBD/blank and restricted NA), missing RCA in the Notes field,
   summary title format for tickets without ServiceNow (INC_NUMBER=NA), allowed dropdown value compliance
   in TEAM, ISSUE_CATEGORY, SOURCE_SYSTEM, and PIPELINE (aligned with jira-adinc-tickets create rules),
-  Jira Priority P1 when MISSED_SLA=Y or (for tickets created after 2026-05-30) real INC_NUMBER,
-  and open tickets that already have RCA in Notes.
+  Check 7 disabled for P1 enforcement (squad-owned priority per Framework; no INC / MISSED_SLA gates),
+  open tickets that already have RCA in Notes,
+  mandatory Date/Time Verification (Check 9) for four US Eastern metric timestamps on every ticket.
   Use when the user asks to verify, audit, validate, or review ADINC tickets,
   incident field quality, open/closed ticket hygiene, or RCA completeness.
   Every run must fetch live data from Jira first — never reuse snapshot or prior audit JSON.
@@ -28,11 +29,17 @@ Companion skill for ticket **creation**: `jira-adinc-tickets`.
 | Notes field (General tab) | [adinc-jira-notes.md](../adinc-jira-notes.md) → `customfield_10253` |
 | Story points field | `customfield_10106` |
 
-## Required description fields (exactly 10)
+## Required description fields (14 + optional PRIOR_ADINC)
 
-Preserve names and order when validating:
+**Authoritative metric spec:** [DBX Dashboard — Incident Metrics (MTTD, MTTM, MTTR)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR) · [adinc-jira-dates.md](../adinc-jira-dates.md) (Jira Dates tab vs description timestamps)
+
+**Canonical Support Bot order** (new creates only) — timestamps first, then tracking keys. **Audits do not validate position:** any line matching `FIELD: value` anywhere in the Description counts (DEV backfill often adds the four `*_TIME` lines after `INC_NUMBER` / `PD_ID` / `PRIOR_ADINC` or at the end). Duplicate keys: **last line wins** when parsing.
 
 ```text
+START_TIME:
+DETECT_TIME:
+MITIGATED_TIME:
+RESOLVED_TIME:
 INC_NUMBER:
 TEAM:
 PIPELINE:
@@ -45,7 +52,20 @@ MISSED_SLA:
 PD_ID:
 ```
 
-> **Note:** `INC_NUMBER` is correct. Flag `NC_NUMBER` as misspelled.
+**Timestamp format (Check 9 — Date/Time Verification):** `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS`, space, then **`EST`** or **`ET`** (US Eastern label, e.g. `2026-11-20 09:42 EST` or `2026-11-20 09:42 ET`). No `EDT`, `UTC`, `PT`, `PST`, or ISO `T…`. Convert PD/Datadog evidence to US Eastern before entry; use **`EST`** or **`ET`** in the Description (per [DBX Dashboard](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957) / Confluence Nov 2026).
+
+> **`EDT` is not accepted** — use **`EST`** or **`ET`** on the same local clock. DBX downstream may normalize `ET`/`EST` for DST; audit accepts both labels.
+
+| Key | Meaning (DBX) |
+|-----|----------------|
+| `START_TIME` | Incident Start — when impact began |
+| `DETECT_TIME` | Detected — PD page / first awareness |
+| `MITIGATED_TIME` | Mitigated — impact stopped |
+| `RESOLVED_TIME` | Resolved — durable fix (≠ Jira Done / RCA acceptance) |
+
+**Optional:** `PRIOR_ADINC` (legacy); do not treat as an extra field when present.
+
+> **Note:** `INC_NUMBER` is correct. Flag `NC_NUMBER` as misspelled. **Do not** use Jira **Dates** tab fields (Start DatePick, Completion, End) to validate MTTD/MTTM/MTTR after Nov 2026 cutover — use Description `*_TIME` lines only.
 
 ## Skill inputs
 
@@ -53,7 +73,7 @@ The skill accepts optional filters. Defaults apply when omitted.
 
 | Input | Type | Default | Purpose |
 |-------|------|---------|---------|
-| `audit_scope` | string or list | `all` | Which checks to run: `structure`, `open_invalid`, `closed_invalid`, `rca`, `rca_while_open`, `title_format`, `field_enums`, `jira_priority`, or `all` |
+| `audit_scope` | string or list | `all` | Which checks to run: `structure`, …, `jira_priority`, `datetime_verification` (alias `incident_times`), or `all` |
 | `issue_keys` | list of keys | all ADINC | Audit specific tickets (e.g. `["ADINC-751"]`) |
 | `jql` | string | `project = ADINC ORDER BY created DESC` | Custom Jira query to scope tickets |
 | `status_filter` | string | none | Further narrow by status (e.g. `status = "In Progress"`) |
@@ -73,24 +93,27 @@ The skill accepts optional filters. Defaults apply when omitted.
 @jira-adinc-audit find tickets with invalid TEAM, PIPELINE, SOURCE_SYSTEM, or ISSUE_CATEGORY
 @jira-adinc-audit apply suggested title formats for Check 5 failures
 @jira-adinc-audit list open tickets that already have RCA in Notes
+@jira-adinc-audit find tickets missing or invalid START_TIME / DETECT_TIME / MITIGATED_TIME / RESOLVED_TIME
 ```
 
-## Eight audit checks
+## Nine audit checks
 
 Run the checks requested by `audit_scope`. When `all`, run every check and produce one combined report with an **Audit Type** column or separate sections.
 
 ### Check 1 — Description structure (`structure`)
 
-Verify every ticket description contains all 10 required fields, correctly spelled, with no extra non-standard fields.
+Verify required description keys for this ticket, correctly spelled, with no extra non-standard fields. Requires all **14** keys on every ticket via `structure_required_fields()` — [scripts/adinc_description_fields.py](scripts/adinc_description_fields.py) (four metric timestamps are **not optional**).
+
+**Field order is not checked** — only presence and spelling. `PRIOR_ADINC` is optional; live runner may require it unless `--skip-prior-adinc`.
 
 **Flag when:**
 - Description is empty
 - Any required field is **missing** (absent from description)
 - Any field name is **misspelled** (e.g. `NC_NUMBER` instead of `INC_NUMBER`; use fuzzy match cutoff 0.75)
-- **Extra fields** present (e.g. `ERROR:`) not in the required 10
+- **Extra fields** present (e.g. `ERROR:`) not in the approved key set (14 + optional `PRIOR_ADINC`)
 - **Unparsed content** exists outside `FIELD: value` lines
 
-**Pass when:** All 10 fields present, correctly named, no extras.
+**Pass when:** All required keys for that ticket are present, correctly named, no unapproved extras (metrics may live anywhere in the Description).
 
 ### Check 2 — Open tickets with invalid values (`open_invalid`)
 
@@ -266,28 +289,22 @@ Canonical allowlists: [jira-adinc-tickets/reference.md](../jira-adinc-tickets/re
 
 ### Check 7 — Jira Priority (`jira_priority`)
 
-Scope: **all audited tickets** (open and closed). Uses description text for triggers and the Jira **Priority** field (not a description line).
+**Status: no automated enforcement (Nov 2026).** [ADINC Incident Priority Framework (P1–P5)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5) — **squad/dev teams** assign Jira **P1–P5**. DataOps **does not flag** priority on any ticket.
+
+**Do not flag for:**
 
 | Trigger | Rule |
 |---------|------|
-| `MISSED_SLA` | Value `Y` (case-insensitive) → Jira Priority must be **P1** (all tickets, any created date) |
-| `INC_NUMBER` | Real ServiceNow incident (not `NA`, `N/A`, `N.A.`, `NONE`, or blank) → Jira Priority must be **P1** **only when** Jira **Created** is **after 2026-05-30** |
+| `MISSED_SLA=Y` | Never implies P1 in audit |
+| Real `INC_NUMBER` | Never implies P1 in audit (any created date) |
 
-**SNOW migration (2026-05-30):** Tickets with Jira **`created` on or before 2026-05-30** were bulk-migrated from ServiceNow. They often have a valid `INC_NUMBER` but were **not** all P1 in SNOW — do **not** require P1 from the INC rule alone for those tickets. **`MISSED_SLA=Y` still requires P1** regardless of created date.
+**Pass when:** Always (Check 7 produces **zero** flagged rows in standard audits).
 
-**Created date (Check 7 only):** Use Jira `created` (ISO timestamp); compare date portion `YYYY-MM-DD`. INC rule applies when `created > 2026-05-30` (i.e. **2026-05-31** and later). Constant: `INC_P1_RULE_CUTOFF_DATE` in [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py). This is **not** the incident open date for migrated tickets.
+**Reporting only:** Weekly HTML or ad-hoc reports may still **list** `INC_NUMBER`, `MISSED_SLA`, and Jira Priority columns for human review — not compliance failures.
 
-**Incident dates (all agents):** Canonical rules in **[adinc-jira-dates.md](../adinc-jira-dates.md)** — **Start DatePick** (`customfield_10489`) holds **SNOW opened/created** on imports; for native ADINC it holds **DEV start work** date. **Completion Date** = mitigated / Blocked (waiting RCA); **End Date** = Done with RCA. Do **not** use Jira **Created** as SNOW open time for migrated rows.
+**Plain-English format:** use `explain_priority_failure()` from [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py) (unused while check is disabled).
 
-**Pass when:** No trigger applies, or Jira Priority is exactly `P1`.
-
-**Flag when:** A trigger applies and Jira Priority is missing or not `P1`.
-
-**Comments format (technical):** `Jira Priority must be P1 (MISSED_SLA=Y); got P2`
-
-**Plain-English format:** use `explain_priority_failure()` from [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py).
-
-Implementation: [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py) → `check_jira_priority(found, priority, created)` and `inc_number_triggers_p1(created)`.
+Implementation: [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py) → `check_jira_priority()` always passes; helpers `format_inc_for_output`, `format_sla_missed_for_output` for optional tables.
 
 **Chat / report table (flagged tickets only):** use exactly four columns — no Status or Comments column.
 
@@ -299,17 +316,9 @@ Implementation: [scripts/adinc_priority_check.py](scripts/adinc_priority_check.p
 | **Ticket** | Markdown link with **Jira summary (title)** as link text: `[{summary}](https://deept.atlassian.net/browse/{KEY})`. Do not use key-only link text for Check 7. |
 | **INC (Customer Impacted)** | From description `INC_NUMBER` + created date via `format_inc_for_output(inc, created)`. Post-cutoff real INC → `{INC} (Customer Impacted)`. Pre/migration legacy real INC → `{INC} (legacy SNOW migration — INC does not require P1)`. Placeholders → as-is. Blank → `—`. |
 | **SLA MISSED** | From description `MISSED_SLA`: **`Y`** or **`N`** only when present; blank/unknown → `—`. Use `format_sla_missed_for_output()`. |
-| **Priority** | Current Jira **Priority** field (e.g. `P1`, `P3`). Flagged rows are those where Priority is not `P1` but a trigger applies. |
+| **Priority** | Current Jira **Priority** field (informational; Check 7 does not flag). |
 
-Example rows (link text = full Jira summary):
-
-```markdown
-| [EMEA Data Not Updated in SVEN…](https://deept.atlassian.net/browse/ADINC-861) | NA | Y | P4 |
-| [New ADINC ticket after migration…](https://deept.atlassian.net/browse/ADINC-900) | INC29999999 (Customer Impacted) | N | P3 |
-| [Migrated SNOW ticket…](https://deept.atlassian.net/browse/ADINC-1) | INC29062571 (legacy SNOW migration — INC does not require P1) | N | P3 |
-```
-
-(Legacy example row would **not** appear in flagged results unless `MISSED_SLA=Y`.)
+Check 7 flagged table sections are **omitted** unless you add a future optional check.
 
 If the summary contains `[` / `]` characters, use the full title anyway when the chat renderer supports it; otherwise use a shortened title that still identifies the ticket.
 
@@ -339,6 +348,39 @@ Use the standard ticket link format (Checks 1–4). Optional **What's wrong** co
 
 Example section heading: `### Check 8 — RCA in Notes while not Done/Closed (3)`
 
+### Check 9 — Date/Time Verification (`datetime_verification`)
+
+**Audit output label:** `Date/Time Verification`. Scope alias: `incident_times` (deprecated).
+
+**Scanned:** every non-cancelled ticket. **Rules apply to all tickets** — the four timestamps are **mandatory** (not optional); missing lines always flag.
+
+**Authoritative spec:** [DBX Dashboard — MTTD, MTTM, MTTR](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR). Implementation: [scripts/adinc_incident_times_check.py](scripts/adinc_incident_times_check.py) → `check_datetime_verification()`.
+
+**Verification criteria (fail any → flag):**
+
+| # | Rule |
+|---|------|
+| **(a)** | All four keys exist in the Description as `KEY: value` lines **anywhere** in the text: `START_TIME`, `DETECT_TIME`, `MITIGATED_TIME`, `RESOLVED_TIME` (exact names, uppercase). **Line order in the Description does not matter** — backfill may append or interleave keys; Support Bot keeps canonical order on **new** creates only. |
+| **(b)** | Values match DBX §5.1–5.3: `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS`, single space before timezone; 24-hour clock; no ISO `T` strings. |
+| **(c)** | Timezone suffix must be **`EST`** or **`ET`** on every value (US Eastern) — `EDT`, `UTC`, `PT`, omitted timezone, or other labels **fail**. |
+| **(d)** | **Clock chronology** (parsed datetimes, not field order): `START_TIME` ≤ `DETECT_TIME` ≤ `MITIGATED_TIME` and `RESOLVED_TIME` ≥ `MITIGATED_TIME` (and each ≥ start). **Equal timestamps are OK** (common when Support Bot sets the same instant). Flag only when a **clock value** is strictly before an earlier milestone (e.g. mitigate time before detect time). **One-off waivers:** keyed exceptions in [scripts/adinc_chronology_exceptions.py](scripts/adinc_chronology_exceptions.py) (Teams-documented only; e.g. **ADINC-926** — mitigate before detect when job auto-healed before Measurement reported). |
+
+**Pass when:** (a)–(d) satisfied (missing keys, bad format, wrong timezone, or impossible clock order → flag).
+
+**Comments format:** `START_TIME=Missing (field absent); DETECT_TIME=Invalid (...; timezone must be EST or ET (got EDT))`
+
+**Plain English:** `explain_datetime_verification_failure(comments)`.
+
+**Output table (flagged tickets):**
+
+| Ticket | Status | What's wrong | Technical details |
+
+Example section heading: `### Check 9 — Date/Time Verification (12)`
+
+**Executive summary row name:** `Date/Time Verification` (not “Incident metric timestamps”).
+
+**Remediation:** Add or fix the four Description lines; use **EST** or **ET** suffix. Do not rely on Jira Dates tab fields alone.
+
 ## Fresh Jira data (mandatory)
 
 Every audit run **must** load tickets from **live Jira** in that same run. **Do not reuse** prior pulls.
@@ -367,10 +409,11 @@ Optional: after a fresh fetch, write `reports/adinc-live-snapshot.json` or `adin
    - Fields: `summary,status,resolution,created,updated,description,customfield_10253,priority`
    - Resolve Notes text per [adinc-jira-notes.md](../adinc-jira-notes.md) **Read** section
    - `max_results`: 100; increment `start_at` until all issues retrieved
-3. **Parse descriptions** — each non-empty line must match `FIELD: value`:
+3. **Parse descriptions** — walk **all** lines (`FIELD: value`); keys may appear in any order or after `PRIOR_ADINC` / tracking fields:
    - Normalize `\r\n` → `\n`; uppercase field names for comparison
+   - Same key twice → **last** occurrence used (warn in chat if you see conflicting backfill)
    - Blank = field present but value is empty after `:`
-   - Missing = required field not found in description
+   - Missing = required field not found anywhere in description
 4. **Classify status** — map to open vs closed using lists above; skip cancelled tickets (status or resolution)
 5. **Evaluate checks** — apply checks per `audit_scope`
 6. **Produce output** — see Output section below
@@ -383,7 +426,7 @@ Optional: after a fresh fetch, write `reports/adinc-live-snapshot.json` or `adin
 ### Required chat format (mandatory)
 
 1. Brief executive summary table (counts per check) plus **Jira fetched at** timestamp (UTC) from the pull in this run.
-2. **One heading + table per flagged check**, in order Check 1 → Check 8.
+2. **One heading + table per flagged check**, in order Check 1 → Check 9.
 3. Skip sections with zero flagged rows (omit the heading entirely).
 4. **Ticket column (Checks 1–6):** markdown link with key as text: `[ADINC-XXX](https://deept.atlassian.net/browse/ADINC-XXX)`.
 5. **Check 7 only:** Ticket column uses **summary/title** as link text (see Check 7 table spec above).
@@ -420,10 +463,10 @@ Example section heading: `### Check 1 — Structure (3)`
 
 | Ticket | INC (Customer Impacted) | SLA MISSED | Priority |
 
-- One row per **flagged** ticket (Jira Priority ≠ `P1` when `MISSED_SLA=Y` and/or real `INC_NUMBER`).
+- Check 7: **no flagged rows** under current policy (omit section).
 - Column rules and helpers: see **Check 7 — Jira Priority** section (`format_inc_for_output`, `format_sla_missed_for_output`).
 
-Example section heading: `### Check 7 — Jira Priority (P1 required) (12)`
+Example section heading: _(omitted — Check 7 flags none)_
 
 When `skip_prior_adinc` or another interim override is active, note it once under the executive summary.
 
@@ -447,7 +490,7 @@ When `skip_prior_adinc` or another interim override is active, note it once unde
 | Comments | Validation findings |
 
 When running multiple checks, add **Audit Type** column or use separate canvas sections:
-`Structure`, `Open Invalid Values`, `Closed Invalid Values`, `Missing RCA`, `RCA While Open`, `Title Format`, `Allowed Values in Fields (Dropdowns)`, `Jira Priority`.
+`Structure`, `Open Invalid Values`, `Closed Invalid Values`, `Missing RCA`, `RCA While Open`, `Title Format`, `Allowed Values in Fields (Dropdowns)`, `Jira Priority`, `Date/Time Verification`.
 
 ### Canvas (supplementary — always produce chat tables too)
 
@@ -475,11 +518,12 @@ Always use the **Required chat format** above. Markdown tables in chat are the d
 | Missing RCA | N | N |
 | Title format (INC_NUMBER=NA) | N | N |
 | Allowed values in fields (dropdowns) | N | N |
-| Jira Priority (P1 required) | N | N |
+| Jira Priority (not enforced) | N | N |
 | RCA in Notes while not Done/Closed | N | N |
+| Date/Time Verification | N | N |
 ```
 
-List flagged ticket keys and top findings. Link to canvas file path.
+List flagged ticket keys and top findings. Link to canvas file path. Note DBX cutover date when many Check 9 flags are missing fields on new tickets.
 
 ## Parsing reference
 
@@ -508,13 +552,20 @@ from adinc_priority_check import (
     inc_number_triggers_p1, format_inc_for_output, format_sla_missed_for_output,
     INC_P1_RULE_CUTOFF_DATE,
 )
-# check_jira_priority(found, priority, created) -> (flagged, comments)
-# inc_number_triggers_p1(created) -> True if created date > INC_P1_RULE_CUTOFF_DATE ("2026-05-30")
+# check_jira_priority(...) -> (False, ...) — no P1 enforcement
 # format_inc_for_output(inc_number, created) -> Customer Impacted vs legacy SNOW label
 # format_sla_missed_for_output(missed_sla) -> "Y" | "N" | "—"
 
 from adinc_rca_open_check import check_rca_while_open, explain_rca_while_open, is_resolved_status
 # check_rca_while_open(status, notes) -> (flagged, comments)
+
+from adinc_incident_times_check import (
+    check_datetime_verification,
+    explain_datetime_verification_failure,
+    verification_applies,
+    INCIDENT_METRICS_CUTOFF_DATE,
+)
+# check_datetime_verification(found, created) -> (flagged, comments)
 ```
 
 ## MCP usage
@@ -557,7 +608,8 @@ from adinc_rca_open_check import check_rca_while_open, explain_rca_while_open, i
 - When the user asks for only one check (e.g. TBD/blank), run only that check — do not conflate with structure, RCA, or title format unless requested.
 - Check 5 (title format) applies **only** when description `INC_NUMBER` is `NA`; skip tickets with a real ServiceNow INC number.
 - Check 6 (allowed values / dropdowns) uses the same allowlists as `jira-adinc-tickets` create — update [scripts/adinc_field_allowlists.py](scripts/adinc_field_allowlists.py) when allowlists change. Always show the reference table and plain-English "What's wrong" column in chat output.
-- Check 7 (Jira Priority): `MISSED_SLA=Y` always requires **P1**; real `INC_NUMBER` requires **P1** only when `created > 2026-05-30` (post-SNOW migration). Update [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py) if cutoff or NA placeholders change.
+- Check 7 (Jira Priority): **disabled** — no P1 enforcement for `MISSED_SLA` or `INC_NUMBER`; [Priority Framework](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216). See [scripts/adinc_priority_check.py](scripts/adinc_priority_check.py).
+- Check 9 (Date/Time Verification): all four `*_TIME` fields **mandatory**; **line order irrelevant**; validate **clock** chronology (equal times OK); **EST** or **ET** suffix required.
 - Check 5 suggested titles are **proposals** — always ask per ticket before `jira_update_issue`.
 - `TEAM` must always be `ads-data-support` on create; audit flags any other value on existing tickets.
 - Distinguish **NA** handling by field:
@@ -565,6 +617,17 @@ from adinc_rca_open_check import check_rca_while_open, explain_rca_while_open, i
   - all other required fields → `NA` is invalid for open/closed value checks
 - Blank remains invalid for every required field.
 - **Microsoft Teams only** for Support Bot and team comms about ADINC — do not reference Slack in audit summaries, remediation notes, or suggested announcements.
+
+### Support Bot — allowlist sync (Teams requests)
+
+When **ADINC Support Bot** adds **PIPELINE**, **SOURCE_SYSTEM**, or **ISSUE_CATEGORY** options, update in one change: [scripts/adinc_field_allowlists.py](scripts/adinc_field_allowlists.py), [../jira-adinc-tickets/reference.md](../jira-adinc-tickets/reference.md), and [scripts/adinc_title_format.py](scripts/adinc_title_format.py) (`PIPELINE_PREFIX` only when PIPELINE changes). Mirror script copies under workspace `agent-tools/` when present.
+
+| Date | Source | Change |
+|------|--------|--------|
+| 2026-11-05 | Salman Khan (Teams — Support Bot for ADINC) | PIPELINE: **`Linear - CPM`** → prefix **`[AP][Linear][CPM]`** |
+| 2026-11-20 | Karishma M. Shah (Teams — Support Bot for ADINC) | SOURCE_SYSTEM: **`ACP`**, **`DCM`** |
+| 2026-11-25 | Salman Khan (Teams — Support Bot for ADINC) | ISSUE_CATEGORY: **`Design misalignment`**, **`Data Modeling`** |
+| 2026-11-25 | Deshpande, Saurabh / Teams ads-data-bi-support | Check 9: accept **`EST`** or **`ET`**; reject **`EDT`** (aligned with DBX Confluence) |
 
 ## Related resources
 

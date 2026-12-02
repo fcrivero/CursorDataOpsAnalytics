@@ -41,6 +41,8 @@ Validate **exact** match after trimming whitespace. If invalid or empty, **stop*
 - Data - Object
 - Data - Partial
 - Data - Upstream Delay
+- Data Modeling
+- Design misalignment
 - Manual Error
 - Network
 - Spark
@@ -77,6 +79,7 @@ Validate **exact** match after trimming whitespace. If invalid or empty, **stop*
 - 3P Vendor - Taxonomy
 - 3P Vendor - Telaria
 - 3P Vendor - Tidal
+- ACP
 - ADM - Measurement
 - ADM - Segmentation
 - ADM - Targeting
@@ -87,6 +90,7 @@ Validate **exact** match after trimming whitespace. If invalid or empty, **stop*
 - BI Goldmine
 - BI Ralph
 - Data Ops
+- DCM
 - Harps
 - Linear BI
 - ODS - Data Core
@@ -135,6 +139,19 @@ Which value should I use for each field?
 
 Which value should I use for each field?
 ```
+
+## Description metric timestamps (Support Bot — mandatory)
+
+Per [DBX Dashboard — Incident Metrics (MTTD, MTTM, MTTR)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957):
+
+| Key | Meaning |
+|-----|---------|
+| `START_TIME` | When production impact began |
+| `DETECT_TIME` | When the team knew (PD page time → Eastern) |
+| `MITIGATED_TIME` | When impact stopped |
+| `RESOLVED_TIME` | When underlying cause fixed (not RCA doc acceptance) |
+
+Format: `YYYY-MM-DD HH:MM` or with seconds, space, **`EST`** or **`ET`** for **`jira-adinc-audit` Check 9 (Date/Time Verification)** — never `UTC`/`PT`/`EDT`. **`EDT` is not accepted**; use `EST` or `ET` on the same clock time. **Backfill:** lines may appear anywhere in the Description, not only at the top.
 
 ## Summary title format (INC_NUMBER=NA only)
 
@@ -273,22 +290,23 @@ Example: `Fernando.C.Rivero@disney.com`
 - **Task** — default for ADINC incidents (used in production workflow)
 - **Story** — use only when the user explicitly requests `Story`
 
-## Priority (MISSED_SLA → P1)
+## Priority (P1–P5)
 
-`jira_create_issue` does not accept priority. After create, if `MISSED_SLA` is affirmative, update:
+Authoritative criteria: [ADINC Incident Priority Framework (P1–P5)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216).
+
+`jira_create_issue` does not accept priority. After create, squad/dev sets Jira priority from business impact (revenue, customers, platform outage, DQ severity). **`MISSED_SLA=Y` does not require P1** — keep `MISSED_SLA` in the Description for SLA reporting only.
 
 ```json
 {
   "issue_key": "ADINC-####",
-  "fields": { "priority": { "name": "P1" } }
+  "fields": { "priority": { "name": "P3" } }
 }
 ```
 
-| `MISSED_SLA` value | Priority |
-|--------------------|----------|
-| `Y`, `Yes`, `YES` | **P1** |
-| Starts with `Yes` (e.g. `Yes, data is stale...`) | **P1** |
-| `N`, `No`, `NO`, `NA` | Default (do not force P1) |
+| Description field | Jira Priority |
+|--------------------|---------------|
+| `MISSED_SLA: Y` | **Not** auto-P1 — use Framework §2–3 |
+| `MISSED_SLA: N` | No inference from SLA field alone |
 
 ## Assignee on deept.atlassian.net
 

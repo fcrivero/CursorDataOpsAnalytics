@@ -5,7 +5,8 @@ description: >-
   for Microsoft Teams, SharePoint, and Google Docs. Renders status tables with
   server name, type (Plugin, Docker, HTTP, Stdio, AIX CLI), live health, tool
   count, auth/connectivity probes, and last-used time from agent transcripts and
-  AIX telemetry. Use when the user asks to check MCP health, AIX connectivity,
+  AIX telemetry, and Databricks personal CLI auth (dbx/databricks profile as the user,
+  distinct from ads-databricks MCP). Use when the user asks to check MCP health, AIX connectivity,
   Teams/SharePoint/Google Docs access, list MCP status, audit MCP servers, or find
   unused or broken integrations.
 ---
@@ -16,7 +17,7 @@ Produce a health report for **every MCP server** visible to the current Cursor s
 
 ## Excluded servers
 
-Do **not** include these in the MCP table, healthy/total counts, needs-attention list, stale list, or recommendations:
+Do **not** include these in the MCP table, healthy/total counts, needs-attention list, stale list, or recommendations. **Databricks personal CLI** (Step 4b) is reported separately — not in the MCP 11-count.
 
 | Server id | Reason |
 |-----------|--------|
@@ -34,6 +35,7 @@ MCP Health Progress:
 - [ ] Step 2 — Config inventory (mcp.json + plugins)
 - [ ] Step 3 — Last-used scan (scan_mcp_usage.py)
 - [ ] Step 4 — AIX connectivity (check_aix_connectivity.py)
+- [ ] Step 4b — Databricks personal CLI (check_dbx_personal_auth.py)
 - [ ] Step 5 — Optional deep probes
 - [ ] Step 6 — Render report
 ```
@@ -152,6 +154,63 @@ Do **not** print tokens or credential file contents. Account email from auth sta
 
 Use `--skip-probe` only when the user asks for a quick auth-only check.
 
+### Step 4b — Databricks personal CLI (as you)
+
+**ads-databricks MCP** (`user-ads-databricks`) and **your Databricks CLI profile** use different auth. Always report both so “MCP Healthy” is not confused with “I can run SQL as Fernando.”
+
+| Path | Auth | Typical use |
+|------|------|-------------|
+| `user-ads-databricks` MCP | Platform / MCP OAuth (HTTP) | Metadata, jobs, grants, workspaces via MCP tools |
+| `databricks` + `dbx` CLI | **Your** OAuth profile (e.g. `gen-dev-uw2`) | `dbx --agent sql query`, warehouse SELECT, local agent SQL |
+
+**Which profiles to check:** only those in `~/.cursor/skills/mcp-health/dbx_profiles.json` (default: **`gen-dev-uw2` only**). Do **not** scan all workspaces in `dbx --agent profiles` during routine health.
+
+To add another workspace, edit `dbx_profiles.json`:
+
+```json
+{
+  "profiles": [
+    "gen-dev-uw2",
+    "sox-dev-uw2"
+  ]
+}
+```
+
+Optional override: comma-separated env `MCP_HEALTH_DBX_PROFILES`, or one-off `check_dbx_personal_auth.py --profile name`. Deep audit of every configured dbx profile: `--audit-all-dbx` (only when user asks for deep DBX health).
+
+Run the personal-auth checker:
+
+```bash
+python "%USERPROFILE%\.cursor\skills\mcp-health\scripts\check_dbx_personal_auth.py" --json
+```
+
+On macOS/Linux:
+
+```bash
+python ~/.cursor/skills/mcp-health/scripts/check_dbx_personal_auth.py --json
+```
+
+**Checks** (per entry in `dbx_profiles.json`)
+
+| Step | Command | Purpose |
+|------|---------|---------|
+| Auth | `databricks auth describe --profile <name>` | Refresh token / config valid |
+| Probe (default) | `databricks current-user me --profile <name>` | Live API **as you** |
+
+**Health mapping (DBX personal section)**
+
+| Condition | Display |
+|-----------|---------|
+| `databricks` not on PATH | Not Installed |
+| Auth describe fails / refresh invalid | Needs Auth |
+| Auth OK + probe skipped (`--skip-probe`) | Authenticated |
+| Auth OK + `current-user me` succeeds | Healthy |
+| Auth OK + probe fails | Degraded |
+
+**Remediation:** print the checker’s `remediation` field (e.g. `databricks auth login --profile gen-dev-uw2`). Do **not** run interactive `auth login` during health unless the user asks to fix auth.
+
+In the MCP table, for **Ads Databricks**, add a short **Notes** cross-reference when Step 4b is not Healthy (e.g. “MCP OK; personal CLI Needs Auth”).
+
 ### Step 5 — Optional deep probes
 
 Run only when the user asks for a **deep** or **full** health check, or when a server shows `ready` but has suspiciously low tool count.
@@ -176,14 +235,15 @@ Do not print secrets from `mcp.json` headers or env files.
 
 ### Step 6 — Render report
 
-Present **two tables**: MCP servers, then AIX connectivity. Sort each by health severity, then by last-used (oldest/never first).
+Present **three tables**: MCP servers, AIX connectivity, then **Databricks personal CLI**. Sort each by health severity, then by last-used (oldest/never first).
 
 ```markdown
 # MCP Health Report
 
 **Generated:** {local datetime}  
 **MCP session:** {count ready}/{count total} healthy  
-**AIX connectivity:** {aix healthy}/{aix total} healthy
+**AIX connectivity:** {aix healthy}/{aix total} healthy  
+**DBX personal CLI:** {healthy}/{total} profiles in dbx_profiles.json
 
 ## MCP Servers
 
@@ -199,13 +259,20 @@ Present **two tables**: MCP servers, then AIX connectivity. Sort each by health 
 | Microsoft Teams | AIX CLI | Healthy | Authenticated | OK | 2026-07-28 10:12 PT | user@disney.com | |
 | SharePoint | AIX CLI | Healthy | Authenticated | OK | 2026-07-28 09:45 PT | (shared MS token) | via udoc |
 | Google Docs | AIX CLI | Healthy | Authenticated | OK | 2026-07-28 11:03 PT | user@apps.disney.com | via gdrive |
+
+## Databricks — personal CLI (as you)
+
+| Profile | Type | Health | Auth | Connectivity | Host | Account | Notes |
+|---------|------|--------|------|--------------|------|---------|-------|
+| gen-dev-uw2 | Databricks CLI | Healthy | Valid | OK | ads-data-gen-dev-uw2… | user@disney.com | Add more rows only if listed in dbx_profiles.json |
 ```
 
-**Summary block** (always include after both tables):
+**Summary block** (always include after all tables):
 
 - **MCP healthy:** count
 - **AIX healthy:** count (Teams / SharePoint / Google Docs)
-- **Needs attention:** list MCP servers and AIX services with non-Healthy status
+- **DBX personal:** `{healthy}/{total}` for profiles in `dbx_profiles.json` (not the full dbx catalog)
+- **Needs attention:** list MCP servers, AIX services, and any DBX profile row not Healthy/Authenticated
 - **Stale (30+ days unused):** list integrations whose last used is older than 30 days or Never
 - **Recommendations:** 1–3 bullet actions (auth, restart Docker, AIX re-login, reload window, etc.)
 
@@ -232,7 +299,7 @@ When matching last-used data, normalize bare config names to `user-{name}`.
 ## Examples
 
 **User:** "Check MCP health" / `@mcp-health`  
-→ Run Steps 1–4 and 6; output both tables + summary.
+→ Run Steps 1–4, **4b**, and 6; output all tables + summary.
 
 **User:** "Which MCPs haven't been used lately?"  
 → Emphasize Last Used column; flag Never and 30+ day stale entries across MCP and AIX sections.

@@ -1,8 +1,6 @@
 # Cursor skills — DataOps & personal (author backup)
 
-Skills for **Data Operations (SKRULL, ADINC, PagerDuty, pipeline docs, HTML dashboard)** and **personal productivity**. Synced from `~/.cursor/skills`.
-
-**Analytics (ADIA) skills** live in [fcrivero/AnalyticsScripts](https://github.com/fcrivero/AnalyticsScripts) under `.cursor/skills/`.
+Synced from `~/.cursor/skills`. **Analytics (ADIA)** skills: [AnalyticsScripts](https://github.com/fcrivero/AnalyticsScripts) → `.cursor/skills/`.
 
 Shared ADINC: [`adinc-jira-notes.md`](adinc-jira-notes.md), [`adinc-jira-dates.md`](adinc-jira-dates.md).
 
@@ -23,12 +21,14 @@ Shared ADINC: [`adinc-jira-notes.md`](adinc-jira-notes.md), [`adinc-jira-dates.m
 | Skill | Purpose |
 | ----- | ------- |
 | `jira-skrull-audit` / `jira-skrull-tickets` | SKRULL hygiene & creation |
+| `dataops-skrull-leads-weekly` | Weekly SKRULL epic progress for DataOps leads |
 | `jira-adinc-audit` / `jira-adinc-tickets` | ADINC audit & creation |
 | `confluence-adinc-history` | ADINC → Confluence RCA |
-| `adinc-incident-html-report` | ADINC metrics HTML dashboard |
+| `adinc-incident-html-report` | Ads Data ADINC metrics HTML |
+| `adinc-incident-insights-html` | Monthly Incident Performance / INC_Monthly_Review HTML |
 | `pipeline-docs-audit` | Pipeline Confluence standard |
 
-## Personal / cross-team
+## Personal / cross-team / engineering
 
 | Skill | Purpose |
 | ----- | ------- |
@@ -37,7 +37,9 @@ Shared ADINC: [`adinc-jira-notes.md`](adinc-jira-notes.md), [`adinc-jira-dates.m
 | `meeting-action-items-report` | Cerebro action items |
 | `jira-closure` | Closure notes → Teams |
 | `mcp-health` | MCP / AIX health |
-| `hoop` | HOOP lookup |
 | `pr-review-then-approve` | GitHub PR review then approve |
+| `deploy-review-log-sync` | Deploy review log sync |
+| `azure-devops-review` | Azure DevOps PR review |
+| `github-author-pr-contributions` | Author PR contribution workflow |
 
-**Excluded:** AIX bundle skills, team DataOps skills (`analyze-pd`, `pd-triage`, `runbook-lookup`), third-party skills (`jira-audit`, `ai-jira-estimate`).
+**Excluded:** AIX bundle (`hoop`, CLIs), team DataOps skills (`analyze-pd`, `pd-triage`, `runbook-lookup`), third-party (`jira-audit`, `ai-jira-estimate`).

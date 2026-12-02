@@ -539,7 +539,7 @@ Message includes C1 + C2 with **Recheck at** / **Escalate if** times. Call **Ask
 
 ## Step 6 — DEV oncall message
 
-Draft a copy-paste Teams message:
+Draft a copy-paste Teams message in a **single ` ```text ` fence** (after user selects **escalate** or asks for a DEV handoff). **No Markdown** inside the fence — no `**bold**`, italics, or backtick emphasis; Teams shows literals. See [dataops-pd-incident-analysis/reference.md](../dataops-pd-incident-analysis/reference.md#paste-safety--no-markdown-mandatory). Use ALL CAPS section headers only.
 
 ```
 {job_name} {oncall_tag}

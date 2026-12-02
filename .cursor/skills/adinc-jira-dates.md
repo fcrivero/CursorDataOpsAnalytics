@@ -58,6 +58,26 @@ CallMcpTool user-jira-server jira_get_issue
 }
 ```
 
+## Lifecycle metrics (MTTD, MTTM, MTTR) — Nov 2026 standard
+
+**Authoritative spec:** [DBX Dashboard — Incident Metrics (MTTD, MTTM, MTTR)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR)
+
+After cutover, **do not** compute MTTD, MTTM, or MTTR from Jira Dates-tab fields or Confluence RCA *Defect introduction time* for dashboard/HTML reporting. Parse four **US Eastern** timestamps from the ADINC **Description** (`KEY: value` lines — **anywhere** in the text; **the order of those four lines does not matter** for audit or backfill; Support Bot keeps timestamp-first order on new creates only):
+
+| Jira description key | Concept | Formula (minutes) |
+|----------------------|---------|-------------------|
+| `START_TIME` | Incident Start (impact began) | Anchor for all three |
+| `DETECT_TIME` | Detected | **MTTD** = DETECT_TIME − START_TIME |
+| `MITIGATED_TIME` | Mitigated (impact stopped) | **MTTM** = MITIGATED_TIME − START_TIME |
+| `RESOLVED_TIME` | Resolved (durable fix) | **MTTR** = RESOLVED_TIME − START_TIME |
+
+- Format: `YYYY-MM-DD HH:MM` (optional `:SS`) + space + **`EST`** or **`ET`** (e.g. `2026-11-20 09:42 EST` or `… ET`). **All four fields are mandatory** on every ADINC ticket. DataOps audit (Check 9) rejects `EDT`/`UTC`/`PT` — use **`EST`** or **`ET`** on the same clock time. **Clock order** must make sense (detect on/after start, mitigate on/after detect, etc.); **equal times are OK**. Audit does **not** care whether `MITIGATED_TIME` appears above `DETECT_TIME` in the Description.
+- **MTTR** is not Jira **Done**, **End Date**, or `resolutiondate`; **MTTD** is not alert-as-Start or Confluence defect introduction.
+
+**Backfill:** All tickets must have four Description timestamps (required, not optional). The HTML report skill may fall back to legacy **Start DatePick → Completion / End Date** only when `START_TIME` is still absent — flag as `legacy_jira_fields`. Backfill per [DBX Dashboard standard](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957).
+
+**Jira workflow dates** (Open → In Progress → Blocked → Done) remain operational only; they do not drive metric math after cutover.
+
 ## SNOW migration cutoff (related rules)
 
 **2026-05-30** is still the cutoff for **Check 7 priority** (real `INC_NUMBER` → P1 only when Jira **`created` > 2026-05-30**). That rule uses **Jira Created** to distinguish migrated vs native tickets — not **Start DatePick**.

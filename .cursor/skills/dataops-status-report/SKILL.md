@@ -26,7 +26,8 @@ Companion narratives: [analytics-status-report](../analytics-status-report/SKILL
 | Jira — incidents | `ADINC` (Notes = RCA → [adinc-jira-notes.md](../adinc-jira-notes.md)) |
 | MCP | `user-jira-server` / `jira_search_issues`, `jira_get_issue`, `fields: "*all"` |
 | Default SKRULL scope | **Whole project** (Data Ops squad); optional assignee filter from user |
-| Cerebro MCP | `user-ads-cerebro-qa` (VPN); meeting notes KB |
+| Cerebro MCP | `user-ads-cerebro-qa` (VPN); fetch via [cerebro-meeting-push-log.md](../cerebro-meeting-push-log.md) |
+| Push log | `~/.cursor/skills/meeting-push-log.jsonl` — user-pushed `dataops` notes only |
 | Foundations post channel | [teams-posting.md](teams-posting.md) — 3-message thread (not adia ticket-list format) |
 | Reference excerpt | Message `1794507463414` (reply under `1794507388972`) |
 
@@ -43,8 +44,8 @@ Step 0   Teams connectivity (read optional channel + optional post)
 Step 1   Parse period → start_date, end_date, period_label
 Step 2   Jira SKRULL — Epics + child rollups + ticket queries (synthesis)
 Step 3   Jira ADINC — incidents for the reporting week → table rows
-Step 4   Cerebro — DataOps-related meeting notes in period
-Step 5   Optional — teams calendar cross-check for ingest log (Date, Meeting, mn-*)
+Step 4   User-pushed Cerebro notes (meeting-push-log.jsonl → fetch each mn-*)
+Step 5   Optional — Teams calendar cross-check only when log rows exist
 Step 6   Synthesize narrative + Incidents table (see Output format)
 Step 7   WRITE FULL SECTION in chat
 Step 8   AskQuestion — post or copy-only
@@ -119,29 +120,18 @@ Parse description lines `PIPELINE:` and `DAG:` for the **Pipeline and DAG** colu
 
 If no ADINC rows qualify, output the Incidents heading and a single line `NA` (no empty table).
 
-**Cerebro minutes (Step 4)** — VPN required.
+**Cerebro minutes — complement only (Step 4)** — After Steps 2–3 (Jira) complete, add color from **your** pushed notes via [cerebro-meeting-push-log.md](../cerebro-meeting-push-log.md). VPN required. **Jira/ADINC remain primary**; minutes refine wording and rotation windows where present.
 
-1. `GetDynamicTools` → `user-ads-cerebro-qa`.
-2. **Primary:** `search_disney_ad_platform` or `search_knowledge` with queries such as:
-   - `meeting notes SKRULL DSU {start} to {end}`
-   - `meeting notes DataOps Standardization {start} to {end}`
-   - `meeting notes ADINC Dashboard Weekly Review {start} to {end}`
-   - `mn-{id}` when the user’s ingest table supplies a Cerebro ID
-3. **Include meetings** whose titles match (case-insensitive), including partial matches:
+1. `teams --agent user me` → current user email (default: **only notes this user pushed**).
+2. Read `~/.cursor/skills/meeting-push-log.jsonl`; select rows where:
+   - `squad` = **`dataops`**
+   - `meeting_date` ∈ `[start_date, end_date]`
+   - `pusher_email` matches the current user (unless user asks for all pushers)
+3. For **each** `cerebro_id`, fetch full content via `search_knowledge` (query: `{cerebro_id} full meeting notes action items decisions`) or documented `run_platform_tool` meeting fetch — **no substitute for a missing row**.
+4. **Do not** use broad `search_meetings` / fuzzy `search_knowledge` over the whole KB as a substitute when the log is empty — state *"No user-pushed DataOps meeting notes in period in meeting-push-log.jsonl"* and rely on Jira (+ optional Step 5 calendar tie-out).
+5. **Step 5 (optional):** If log rows exist, `teams --agent meeting list` may confirm titles/dates only; it does not replace log + `mn-*` fetch.
 
-| Pattern |
-|---------|
-| `SKRULL DSU` |
-| `DataOps Standardization` |
-| `ADINC Dashboard` |
-| `DataOps - Incident Review` / `Incident Review` |
-| `RCA` (DataOps / ADINC context) |
-| `CI/CD` + `ADINC` |
-| `EPIC and Oncall Review` |
-
-4. **Calendar cross-check (optional):** `teams --agent meeting list --start-date <YYYY-MM-DD> --days <n>` — align subjects with ingest rows (Date, Meeting, `mn-*`).
-
-If Cerebro returns empty, state that in chat and rely on Jira — **do not invent** meeting content.
+**Minutes in synthesis:** Only content from fetched **user-pushed** `dataops` notes (plus Jira/ADINC). **Do not invent** meeting content.
 
 ### Step 6 — Synthesis rules
 
@@ -158,7 +148,7 @@ If Cerebro returns empty, state that in chat and rely on Jira — **do not inven
 
 **Writing style (mandatory):**
 
-- **Synthesize from SKRULL + ADINC + Cerebro only** for the requested period. The Foundations reference thread is for **layout and rubric names**, not wording — **never** copy prior weekly posts (including Vijaya’s) sentence-for-sentence.
+- **Synthesize from SKRULL + ADINC + user-pushed DataOps Cerebro notes** (push log) for the requested period. The Foundations reference thread is for **layout and rubric names**, not wording — **never** copy prior weekly posts (including Vijaya’s) sentence-for-sentence.
 - Under each workload `<h3>`, use **HTML `<ul><li>` bullets** with **`<strong>{Rubric}:</strong>`** leaders (see [reference.md](reference.md)). No single-paragraph walls of text per subsection.
 - Dense Foundation Engineering prose inside each bullet; semicolon-separated detail is fine.
 - **No** `SKRULL-####` keys in Work Accomplished / Work in Progress (Epic **names** allowed).
@@ -200,7 +190,8 @@ See [teams-posting.md](teams-posting.md): **3 messages** — root HTML parent (d
 - **Paragraph-only** workload subsections when rubric bullets are required.
 - Ticket bullet list with SKRULL keys in narrative (wrong deliverable).
 - Omitting Incidents table when ADINC tickets exist in-period.
-- Skipping Cerebro without trying VPN + search.
+- Skipping Step 4 when `meeting-push-log.jsonl` has in-range `dataops` rows.
+- Using fuzzy Cerebro search instead of push log + per-`mn-*` fetch (unless user widens scope).
 - Fabricating RCA or accomplishments unsupported by Jira or minutes.
 - Adding a **Blockers** `<h2>` (Data Operations embeds blocked work in WIP).
 - Duplicating Analytics platform content (different skill).

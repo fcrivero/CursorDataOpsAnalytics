@@ -44,16 +44,22 @@ from adinc_priority_check import (
 )
 from adinc_rca_open_check import check_rca_while_open, explain_rca_while_open, is_resolved_status
 from adinc_title_format import audit_title_format, is_inc_number_na
+from adinc_description_fields import (
+    ALLOWED_DESCRIPTION_KEYS,
+    INCIDENT_METRICS_CUTOFF_DATE,
+    NA_ALLOWED_FIELDS,
+    REQUIRED,
+    REQUIRED_SET,
+    structure_required_fields,
+)
+from adinc_incident_times_check import (
+    check_datetime_verification,
+    explain_datetime_verification_failure,
+    verification_applies,
+)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_DIR = SCRIPT_DIR / "reports"
-
-REQUIRED = [
-    "INC_NUMBER", "TEAM", "PIPELINE", "DAG", "TASK",
-    "SOURCE_SYSTEM", "ISSUE_CATEGORY", "EXTERNAL", "MISSED_SLA", "PD_ID",
-]
-REQUIRED_SET = set(REQUIRED)
-NA_ALLOWED_FIELDS = {"INC_NUMBER", "DAG", "TASK", "PD_ID", "PIPELINE", "SOURCE_SYSTEM", "EXTERNAL", "MISSED_SLA"}
 NOTES_FIELD = "customfield_10253"
 OPEN_STATUSES = {"IN PROGRESS", "OPEN", "TO DO", "REOPENED", "BLOCKED"}
 CLOSED_STATUSES = {"DONE", "CLOSED", "RESOLVED", "CANCELLED"}
@@ -171,19 +177,25 @@ def is_rca_missing(notes: str | None) -> tuple[bool, str]:
     return _is_rca_missing(notes)
 
 
-def check_structure(desc: str, found: dict[str, str], unparsed: list[str]) -> tuple[bool, str]:
+def check_structure(
+    desc: str,
+    found: dict[str, str],
+    unparsed: list[str],
+    created: str | None = None,
+) -> tuple[bool, str]:
     parts: list[str] = []
     if not desc or not str(desc).strip():
         parts.append("Description is empty")
-    missing = [f for f in REQUIRED if f not in found]
+    required = structure_required_fields(created, found)
+    missing = [f for f in required if f not in found]
     if missing:
         parts.append("Missing: " + ", ".join(missing))
     misspelled: list[str] = []
     extra: list[str] = []
     for key in found:
-        if key in REQUIRED_SET:
+        if key in ALLOWED_DESCRIPTION_KEYS:
             continue
-        close = get_close_matches(key, REQUIRED, n=1, cutoff=0.75)
+        close = get_close_matches(key, list(required), n=1, cutoff=0.75)
         if close:
             misspelled.append(f"{key} (likely meant {close[0]})")
         else:
@@ -198,13 +210,17 @@ def check_structure(desc: str, found: dict[str, str], unparsed: list[str]) -> tu
             preview += "..."
         parts.append("Unparsed content: " + preview)
     if not parts:
-        return False, "All 10 required fields present and correctly named"
+        return False, f"All {len(required)} required fields present and correctly named"
     return True, "; ".join(parts)
 
 
-def check_invalid_values(found: dict[str, str]) -> tuple[bool, str]:
+def check_invalid_values(
+    found: dict[str, str],
+    required: tuple[str, ...] | list[str] | None = None,
+) -> tuple[bool, str]:
+    field_list = list(required or REQUIRED)
     findings: list[str] = []
-    for field in REQUIRED:
+    for field in field_list:
         if field not in found:
             findings.append(f"{field}=Missing (field absent)")
             continue
@@ -299,6 +315,8 @@ def run_audit(issues: list[dict[str, Any]]) -> dict[str, Any]:
     field_enums_flagged: list[dict[str, str]] = []
     priority_flagged: list[dict[str, str]] = []
     rca_while_open_flagged: list[dict[str, str]] = []
+    datetime_verification_flagged: list[dict[str, str]] = []
+    datetime_verification_scanned = 0
     title_format_scanned = 0
     priority_applicable = 0
     not_done_scanned = 0
@@ -323,7 +341,8 @@ def run_audit(issues: list[dict[str, Any]]) -> dict[str, Any]:
             "updated": issue["updated"],
         }
 
-        flagged, comments = check_structure(desc, found, unparsed)
+        req = structure_required_fields(issue.get("created"), found)
+        flagged, comments = check_structure(desc, found, unparsed, issue.get("created"))
         if flagged:
             structure_flagged.append({**row, "audit_type": "Structure", "comments": comments})
 
@@ -346,6 +365,19 @@ def run_audit(issues: list[dict[str, Any]]) -> dict[str, Any]:
                 "audit_type": "Allowed Values in Fields (Dropdowns)",
                 "comments": comments,
                 "plain_english": explain_allowed_values_failure(comments),
+            })
+
+        datetime_verification_scanned += 1
+        flagged, comments = check_datetime_verification(
+            found, issue.get("created"), issue_key=issue.get("key")
+        )
+        if flagged:
+            datetime_verification_flagged.append({
+                **row,
+                "audit_type": "Date/Time Verification",
+                "comments": comments,
+                "plain_english": explain_datetime_verification_failure(comments),
+                "verification_applies": str(verification_applies(issue.get("created"), found)),
             })
 
         if requires_p1(found, issue.get("created"))[0]:
@@ -379,12 +411,12 @@ def run_audit(issues: list[dict[str, Any]]) -> dict[str, Any]:
 
         if status in OPEN_STATUSES:
             open_count += 1
-            flagged, comments = check_invalid_values(found)
+            flagged, comments = check_invalid_values(found, req)
             if flagged:
                 open_flagged.append({**row, "audit_type": "Open Invalid Values", "comments": comments})
         elif status in CLOSED_STATUSES:
             closed_count += 1
-            flagged, comments = check_invalid_values(found)
+            flagged, comments = check_invalid_values(found, req)
             if flagged:
                 closed_invalid_flagged.append({**row, "audit_type": "Closed Invalid Values", "comments": comments})
             missing, comments = is_rca_missing(issue["notes"])
@@ -407,6 +439,14 @@ def run_audit(issues: list[dict[str, Any]]) -> dict[str, Any]:
             "field_enums": {"scanned": len(issues) - excluded_count, "flagged": len(field_enums_flagged)},
             "jira_priority": {"scanned": priority_applicable, "flagged": len(priority_flagged)},
             "rca_while_open": {"scanned": not_done_scanned, "flagged": len(rca_while_open_flagged)},
+            "datetime_verification": {
+                "scanned": datetime_verification_scanned,
+                "flagged": len(datetime_verification_flagged),
+            },
+            "incident_times": {
+                "scanned": datetime_verification_scanned,
+                "flagged": len(datetime_verification_flagged),
+            },
         },
         "structure": structure_flagged,
         "open_invalid": open_flagged,
@@ -416,6 +456,8 @@ def run_audit(issues: list[dict[str, Any]]) -> dict[str, Any]:
         "field_enums": field_enums_flagged,
         "jira_priority": priority_flagged,
         "rca_while_open": rca_while_open_flagged,
+        "datetime_verification": datetime_verification_flagged,
+        "incident_times": datetime_verification_flagged,
     }
 
 
@@ -485,7 +527,7 @@ def jira_priority_html_table(rows: list[dict[str, str]], max_rows: int | None = 
         return "<p><em>No issues found.</em></p>"
     display = rows[:max_rows] if max_rows else rows
     out = [
-        '<p>MISSED_SLA=Y always requires P1. Real INC_NUMBER requires P1 only for tickets created after 2026-05-30.</p>',
+        '<p>Jira Priority (P1–P5) is squad-assigned per Priority Framework. Check 7 does not flag MISSED_SLA or INC_NUMBER.</p>',
         '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:13px;">',
         "<tr><th>Ticket</th><th>INC (Customer Impacted)</th><th>SLA MISSED</th><th>Priority</th></tr>",
     ]
@@ -543,7 +585,8 @@ def build_html_report(audit: dict[str, Any]) -> str:
     s = audit["summary"]
     priority = {
         r["key"]
-        for r in audit["structure"] + audit["open_invalid"] + audit["rca"] + audit["rca_while_open"] + audit["title_format"] + audit["field_enums"] + audit["jira_priority"]
+        for r in audit["structure"] + audit["open_invalid"] + audit["rca"] + audit["rca_while_open"]
+        + audit["title_format"] + audit["field_enums"] + audit["datetime_verification"] + audit["jira_priority"]
     }
 
     return f"""<!DOCTYPE html>
@@ -564,6 +607,7 @@ def build_html_report(audit: dict[str, Any]) -> str:
     <tr><td>Allowed values in fields (dropdowns)</td><td>{s["field_enums"]["scanned"]}</td><td>{s["field_enums"]["flagged"]}</td></tr>
     <tr><td>Jira Priority (P1 required)</td><td>{s["jira_priority"]["scanned"]}</td><td>{s["jira_priority"]["flagged"]}</td></tr>
     <tr><td>RCA in Notes while not Done/Closed</td><td>{s["rca_while_open"]["scanned"]}</td><td>{s["rca_while_open"]["flagged"]}</td></tr>
+    <tr><td>Date/Time Verification</td><td>{s["datetime_verification"]["scanned"]}</td><td>{s["datetime_verification"]["flagged"]}</td></tr>
   </table>
 
   <p><strong>Total tickets:</strong> {s["total"]} &nbsp;|&nbsp;
@@ -593,6 +637,10 @@ def build_html_report(audit: dict[str, Any]) -> str:
   <h2>Check 8 — RCA in Notes while not Done/Closed ({s["rca_while_open"]["flagged"]})</h2>
   {html_table(audit["rca_while_open"], max_rows=50)}
 
+  <h2>Check 9 — Date/Time Verification ({s["datetime_verification"]["flagged"]})</h2>
+  <p>Per <a href="https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957">DBX Dashboard — MTTD, MTTM, MTTR</a>. All four fields <strong>mandatory</strong> on every ticket; <strong>EST</strong> or <strong>ET</strong> suffix required (any position in Description).</p>
+  {html_table(audit["datetime_verification"], max_rows=50)}
+
   <h2>Check 3 — Closed tickets with invalid values ({s["closed_invalid"]["flagged"]})</h2>
   {html_table(audit["closed_invalid"], max_rows=50)}
 
@@ -604,7 +652,10 @@ def build_html_report(audit: dict[str, Any]) -> str:
 
 def write_csv(audit: dict[str, Any], path: Path) -> None:
     all_rows: list[dict[str, str]] = []
-    for section in ("structure", "open_invalid", "closed_invalid", "rca", "rca_while_open", "title_format", "field_enums", "jira_priority"):
+    for section in (
+        "structure", "open_invalid", "closed_invalid", "rca", "rca_while_open",
+        "title_format", "field_enums", "datetime_verification", "jira_priority",
+    ):
         all_rows.extend(audit[section])
 
     with path.open("w", newline="", encoding="utf-8") as f:
@@ -676,6 +727,7 @@ def main() -> int:
     print(f"Allowed values: {s['field_enums']['flagged']} / {s['field_enums']['scanned']} scanned")
     print(f"Jira priority: {s['jira_priority']['flagged']} / {s['jira_priority']['scanned']} applicable")
     print(f"RCA while open: {s['rca_while_open']['flagged']} / {s['rca_while_open']['scanned']} not Done/Closed")
+    print(f"Date/Time Verification: {s['datetime_verification']['flagged']} / {s['datetime_verification']['scanned']} scanned")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d")

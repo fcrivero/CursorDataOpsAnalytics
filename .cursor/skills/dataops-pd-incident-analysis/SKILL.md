@@ -564,6 +564,8 @@ Before rendering output, prepare the **full report** and **MS Teams handoff**:
 
 **TEAMS CLOSING LINE** (Step 6-teams-close) — **last line** of the MS Teams handoff (after **ROOT CAUSE**): one **direct question or comment** to the on-call engineer — include `{@oncall tag}` when known. Phrase from **`## On-Call Recommendation`** but as an ask, not a directive. Examples: `@oncall-ods-metrics — did repair run {run_id} clear the DQ constraints for hour {utc_hour}?` / `@oncall-segmentation — can you confirm inbound is green before we resolve PD #{n}?`
 
+**Ad-hoc DEV messages** (user asks “message for dev” without full Step 7): still wrap in ` ```text ` and follow [no-Markdown paste rules](reference.md#paste-safety--no-markdown-mandatory) — numbered questions without `**` labels.
+
 **DEV handoff gate:** Before MS Teams handoff, **ROOT CAUSE** in Teams and **`## Root Cause`** in the report must use Step 4b-leaf **or** **4b-sensor** RCA. Quote **task_key** and verbatim leaf error **inside ROOT CAUSE** (no separate evidence section).
 
 **SUMMARY** (Step 6-summary → **first section** of Step 7a) — **3–6 short sentences**, plain language, **prose only** (no bullets, no tables). Goal: on-call understands the situation **without scrolling** past metadata tables or logs.
@@ -609,11 +611,11 @@ Exemplar: [reference.md](reference.md#report-timeline-step-7a).
 
 ### Step 6b — Prepare ADINC fields (DEV-owned ticket)
 
-Populate the 10 ADINC description fields for the separate **ADINC** output block (Step 7c). **Data Ops does not create ADINC tickets** — DEV creates via **Support Bot** (`/support`).
+Populate ADINC **description** fields for the separate **ADINC** output block (Step 7c): **Support Bot field order** — four US Eastern timestamps, then the **10 tracking fields** — per [DBX Dashboard incident metrics](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR). **Only `DETECT_TIME` may be prefilled** (PD alert time → EST/EDT). **Data Ops does not create ADINC tickets** — DEV creates via **Support Bot** (`/support`).
 
 Field rules must match **`jira-adinc-tickets`** and **`jira-adinc-audit`** allowlists exactly — see [reference.md](reference.md#adinc-block) and [jira-adinc-tickets/reference.md](../jira-adinc-tickets/reference.md).
 
-**RCA (when saving to Jira):** write only to General → Notes (`customfield_10253`) — see [adinc-jira-notes.md](../adinc-jira-notes.md). This step covers the 10 **description** fields, not Notes.
+**RCA (when saving to Jira):** write only to General → Notes (`customfield_10253`) — see [adinc-jira-notes.md](../adinc-jira-notes.md). Step 6b covers **tracking + timestamp** description fields, not Notes.
 
 #### Allowlist-only values (mandatory)
 
@@ -630,18 +632,45 @@ Field rules must match **`jira-adinc-tickets`** and **`jira-adinc-audit`** allow
 
 When uncertain on an allowlist field, output the **best allowlist guess** (e.g. `Waiting for RCA` for `ISSUE_CATEGORY` or `SOURCE_SYSTEM`) and flag in **DEV INPUT NEEDED** with the allowed alternatives — do **not** embed non-allowlist text in the field value.
 
-#### Suggested ticket title (canonical PD alert taxonomy)
+#### Suggested ticket title (ADINC Jira summary — not PD alert title)
 
-Build from the PD incident **title**, truncated before the first ` on ` (same rule as MS Teams title line). This is the title DEV should use in Support Bot — per [Canonical alert taxonomy](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/2895637552/Data+Pipelines+Confluence+Structure-+Standard).
+Support Bot **ADINC Jira Title** must follow [jira-adinc-tickets — Summary title format](../jira-adinc-tickets/reference.md#summary-title-format-inc_numberna-only) (same as `jira-adinc-audit` Check 5 / `adinc_title_format.suggest_title_format()`):
 
-Examples:
+```text
+[AP][Team][SubTeam][optional Fail|Long Run]DAG_name- short description
+```
 
-| PD title (full) | Suggested ticket title |
-|-----------------|------------------------|
-| `[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod on @databricks_job_run_id:…` | `[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod` |
-| `[AP][BI][Goldmine][Long Run] ap_addr_bi_gen_programmatic_prod on env:prod,…` | `[AP][BI][Goldmine][Long Run] ap_addr_bi_gen_programmatic_prod` |
+| Rule | Detail |
+|------|--------|
+| **Not** PD copy-paste | Do **not** output the PD monitor title alone (no ` on env:prod…`; usually **no space** before DAG after `]`). |
+| Brackets | `[AP]` + team + subteam from PD title or **PIPELINE → prefix** map (`ADM - Targeting` → `[AP][ADM][Targeting]`, `ODS - Metrics` → `[AP][ODS][METRICS]`). |
+| Qualifier | Optional 4th bracket `[Long Run]` or `[Fail]` when present in PD title. |
+| DAG | `DAG` field / job_name immediately after brackets (no space). |
+| Description | Non-empty after `-` — leaf `TASK`, failure mode, or Long Run threshold (avoid placeholder `incident`). |
 
-Optional: also show ADINC Jira summary format (`[AP][ODS][Core]ap_addr_ods_core_news_ent_hourly_dq_prod- short description`) from `jira-adinc-audit` Check 5 **only if** Support Bot requires the hyphen form — default to PD alert taxonomy above.
+**Step 7c output:** Under **SUGGESTED TICKET TITLE**, emit **one real title for this incident** (concrete team/subteam/DAG/description from PD + Step 6b). **Do not** print generic patterns (`[AP][Team][SubTeam]…`, `{job_name}`, or the reference template line). Prefer `suggest_title_format()` when `INC_NUMBER` is `NA`, then replace weak short descriptions (`incident`) with leaf error or Long Run/Fail wording.
+
+Examples (documentation only — live output uses **this** PD’s values):
+
+| PD title (truncated) | Suggested ADINC Jira title |
+|----------------------|----------------------------|
+| `[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod on …` | `[AP][ODS][Core][Fail]ap_addr_ods_core_news_ent_hourly_dq_prod- enriched_pod_fill_sensor upstream not ready` |
+| `[AP][BI][Goldmine][Long Run] ap_addr_bi_gen_programmatic_prod on …` | `[AP][ADI][BI][Long Run]ap_addr_bi_gen_programmatic_prod- job duration exceeded threshold` |
+
+#### Incident timestamps (Support Bot — US Eastern)
+
+In **ADINC FIELDS**, list timestamps **first** (Support Bot intake order), then tracking fields — see [reference.md](reference.md#adinc-block).
+
+Format: `YYYY-MM-DD HH:MM EST` or `ET` (24-hour US Eastern label; audit rejects `EDT`/`UTC`/`PT`). Anchor: [DBX Dashboard — MTTD, MTTM, MTTR](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR).
+
+| Field | Guidance |
+|-------|----------|
+| **DETECT_TIME** | **Only field Data Ops may prefill:** PagerDuty **alert/incident open time** (`incident.created_at` or earliest trigger), converted to **EST** or **ET** |
+| **START_TIME** | When impact began — **DEV**; do not infer from DBX run start in the ADINC block |
+| **MITIGATED_TIME** | When business impact stopped — **DEV** |
+| **RESOLVED_TIME** | When durable fix / normal operation restored — **DEV** |
+
+**Unknown times:** When START / MITIGATED / RESOLVED are not yet known, output the **same value as DETECT_TIME** as a Support Bot placeholder and add **DEV INPUT NEEDED**: update the ADINC ticket when actual times are confirmed.
 
 | Field | Auto-fill when possible | DEV INPUT NEEDED when |
 |-------|-------------------------|------------------------|
@@ -655,6 +684,8 @@ Optional: also show ADINC Jira summary format (`[AP][ODS][Core]ap_addr_ods_core_
 | **EXTERNAL** | `N` unless 3P vendor in DBX logs → `Y` | When SOURCE_SYSTEM uncertain |
 | **MISSED_SLA** | Never auto-fill | Always — DEV provides Y/N |
 | **PD_ID** | `{incident_number}` | Never |
+| **DETECT_TIME** | PD `created_at` → `YYYY-MM-DD HH:MM EST` or `… ET` | Never — always from PD alert time |
+| **START_TIME**, **MITIGATED_TIME**, **RESOLVED_TIME** | Never auto-fill — use **DETECT_TIME** as placeholder when unknown | DEV replaces placeholders in ticket when confirmed |
 
 **Marking rules for ADINC block:**
 
@@ -662,7 +693,7 @@ Optional: also show ADINC Jira summary format (`[AP][ODS][Core]ap_addr_ods_core_
 - Uncertainty → bullet under **DEV INPUT NEEDED** with field name, suggested value, and allowed alternatives
 - Unknown enum → use `Waiting for RCA` or `NA` (where allowed) plus DEV INPUT NEEDED to pick final value
 
-After the intro line, include sections in this order: **DEV RESPONSIBILITIES** (first), **SUGGESTED TICKET TITLE**, **ADINC FIELDS**, **DEV INPUT NEEDED**.
+Include sections in this order: **DEV RESPONSIBILITIES** (first), **SUGGESTED TICKET TITLE**, **ADINC FIELDS**, **DEV INPUT NEEDED** (no intro line before DEV RESPONSIBILITIES).
 
 ### Step 7 — Render report
 
@@ -798,6 +829,8 @@ Heading in the deliverable: **`## MS Teams handoff (copy-paste)`** (synonym `## 
 
 **Paste safety (mandatory):** MS Teams often breaks **inline icons, emoji, or images** when pasting from chat — **never** put icons, Unicode pictographs, or `![alt](url)` images in the handoff block or any skill output meant for Teams. Use **ASCII labels only**.
 
+**No Markdown in copy-paste blocks (mandatory):** Inside the Step 7b / 7c (and any DEV escalation) ` ```text ` fences, **never** use `**bold**`, italics, or backtick emphasis — Teams pastes show literal `**`. Use ALL CAPS section headers and plain text only. See [reference.md](reference.md#paste-safety--no-markdown-mandatory).
+
 **SUMMARY fields (7b):** Include `PD#`, `Status`, `Run`, `Workspace`, `Databricks run`, `Runbook`. **Do not** include `Job` (already on **line 1** title), `Urgency`, `Team`, `Opened`, or a **PD** URL — the engineer anchors the thread when opening Teams.
 
 Do **not** use vendor glyphs (PagerDuty logo, DBX logo, Confluence triangle, etc.).
@@ -821,14 +854,14 @@ Do **not** use vendor glyphs (PagerDuty logo, DBX logo, Confluence triangle, etc
 
 #### Step 7c — ADINC block
 
-Render a **separate** section `## ADINC` after the MS Teams message, containing a **single fenced code block** (plain text). Template: [reference.md](reference.md#adinc-block).
+Render a **separate** section `## ADINC` after the MS Teams message, containing a **single fenced code block** (plain text). Template: [reference.md](reference.md#adinc-block). Same **no Markdown** rule as Step 7b — no `**` in the ADINC fence body ([reference.md](reference.md#paste-safety--no-markdown-mandatory)).
 
 Required sections **in order** inside the code block:
 
-1. **ADINC — {@oncall tag} please create ADINC Ticket** — use same DEV on-call tag as MS Teams handoff; one-line note: Data Ops suggests values; DEV files via Support Bot `/support`
-2. **DEV RESPONSIBILITIES** — create via Support Bot (`/support`); P1 if SLA missed; assignee; RCA in General → Notes within 2 days
-3. **SUGGESTED TICKET TITLE** — truncate PD title at ` on ` (canonical PD alert taxonomy)
-4. **ADINC FIELDS** — all 10 fields; allowlist-valid values only
+1. **ADINC — {@oncall tag} please create ADINC Ticket** — same DEV on-call tag as MS Teams handoff (header only; no “Data Ops suggests…” line)
+2. **DEV RESPONSIBILITIES** — bullets: Support Bot `/support`; priority per [ADINC Incident Priority Framework (P1–P5)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5); *Please provide RCA within 2 days — do not use Comments.*; unknown START/MITIGATED/RESOLVED → use **DETECT_TIME**, then update ticket
+3. **SUGGESTED TICKET TITLE** — **actual** ADINC Jira summary for this incident (ADINC format per [jira-adinc-tickets](../jira-adinc-tickets/reference.md#summary-title-format-inc_numberna-only)); no generic placeholder line; no `Ref:`
+4. **ADINC FIELDS** — **Support Bot order:** `START_TIME`, `DETECT_TIME`, `MITIGATED_TIME`, `RESOLVED_TIME`, `INC_NUMBER`, then `TEAM`, `PIPELINE`, `DAG`, `TASK`, `SOURCE_SYSTEM`, `ISSUE_CATEGORY`, `EXTERNAL`, `MISSED_SLA`, `PD_ID`; only **DETECT_TIME** prefilled (PD alert → EST); unknown other times = duplicate **DETECT_TIME** + DEV INPUT to correct in ticket
 5. **DEV INPUT NEEDED** — bullets for fields DEV must confirm (with allowlist alternatives when helpful)
 
 - Do **not** instruct Data Ops to create the Jira ticket.
@@ -851,6 +884,10 @@ Required sections **in order** inside the code block:
 **User:** "Analyze PD 6134667" (title contains `[Fail]`)
 
 → `get_incident` → identity gate → **Step 0** → Fail → Step 1.5 Teams → alerts/runbook → DBX **4a** → Step **3** resources → **4b-leaf** → Step 7 full report + MS Teams + ADINC.
+
+**User:** `6239452` (Long Run — ADM Targeting)
+
+→ Step 0 → Long Run triage; ADINC example in [reference.md](reference.md#example-adinc-block-6239452--adm-targeting-long-run) (`@oncall-audience-targeting`, timestamps from run start + PD page in US Eastern).
 
 **User:** "Analyze PD 5548051"
 
@@ -897,6 +934,7 @@ Required sections **in order** inside the code block:
 - Put non-allowlist text in ADINC `PIPELINE`, `ISSUE_CATEGORY`, or `SOURCE_SYSTEM` field lines — use allowlist values + DEV INPUT NEEDED for uncertainty.
 - Invent root cause, log lines, or resolution details not present in PagerDuty notes, **MS Teams Step 1.5** (when run), or DBX MCP responses.
 - Emit **icons, emoji, or images** in MS Teams handoff blocks or paste-oriented output — use ASCII labels and bare URLs only.
+- Use Markdown (`**bold**`, backtick emphasis, `#` headings) inside **MS Teams**, **ADINC**, or **DEV escalation** ` ```text ` fences — Teams shows literal asterisks; use plain text and ALL CAPS section headers only ([reference.md](reference.md#paste-safety--no-markdown-mandatory)).
 - Change PagerDuty incident status (this skill is read-only) unless the user explicitly asks to resolve/update PD.
 - Expose PagerDuty API tokens in output.
 - Confuse the current incident with similar ones — always label match reason and PD#.

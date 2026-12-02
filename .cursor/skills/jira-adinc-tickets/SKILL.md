@@ -22,11 +22,12 @@ Create issues in **Ads Data Incidents** (`ADINC`) at [https://deept.atlassian.ne
 | Story points field | `customfield_10106` |
 | Notes (RCA) field | See [adinc-jira-notes.md](../adinc-jira-notes.md) → `customfield_10253` |
 | Dates tab | See [adinc-jira-dates.md](../adinc-jira-dates.md) — Start DatePick `customfield_10489`, Completion `customfield_10566`, End `customfield_10453` |
-| SLA-miss priority | `P1` when `MISSED_SLA` is affirmative (see below) |
+| Jira priority | **P1–P5** per [Priority Framework](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216); **`MISSED_SLA` and `INC_NUMBER` do not force P1** (audit Check 7 disabled) |
 | Fixed `TEAM` value | `ads-data-support` (always; see below) |
 | Default issue type | `Task` |
 | **Preferred creation path** | **Support Bot** in **Microsoft Teams** (`/support`) — not manual Jira create |
 | Chat / coordination | **Microsoft Teams only** — do not reference Slack in user-facing ADINC guidance |
+| Support Bot allowlists | **ISSUE_CATEGORY**, **PIPELINE**, and **SOURCE_SYSTEM** must match [reference.md](reference.md). When Teams announces a new bot dropdown value, update reference and `jira-adinc-audit` `adinc_field_allowlists.py` together (plus `adinc_title_format.py` for new PIPELINE only). Recent: **`Design misalignment`**, **`Data Modeling`** (ISSUE_CATEGORY, 2026-11-25, Salman Khan); **`ACP`**, **`DCM`** (SOURCE_SYSTEM, 2026-11-20); **`Linear - CPM`** (PIPELINE, 2026-11-05). |
 
 ## Workflow
 
@@ -48,16 +49,20 @@ Create issues in **Ads Data Incidents** (`ADINC`) at [https://deept.atlassian.ne
 7. **Create** — read MCP tool schema, then `jira_create_issue`:
    - Required: `project_key: "ADINC"`, `summary`, `issue_type`
    - Optional: `description`, `assignee` (`accountId` preferred on deept.atlassian.net), `custom_fields: { "customfield_10106": N }`
-8. **Set priority** — if `MISSED_SLA` is affirmative (`Y`, `Yes`, `YES`, or starts with `Yes`), call `jira_update_issue` with `priority: { "name": "P1" }`. `jira_create_issue` has no priority field; always update after create.
+8. **Set priority** — `jira_create_issue` has no priority field. After create, set Jira **Priority** (`P1`–`P5`) from squad judgment using the [Priority Framework](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216). Record SLA outcome in description `MISSED_SLA:` (`Y`/`N`) separately; **do not** auto-set P1 from `MISSED_SLA=Y`.
 9. **Confirm** — return issue key, browse URL, assignee, priority, story points. If TEAM was overridden, note the warning again.
 
 **Dates (native ADINC only):** After create, remind the assignee to set **Start DatePick** when the **DEV team starts work** (not at ticket creation). Use **Completion Date** when moving to **Blocked** (mitigated, waiting RCA) and **End Date** when **Done** with RCA in Notes — see [adinc-jira-dates.md](../adinc-jira-dates.md). Migrated SNOW tickets already have Start DatePick populated from SNOW open time.
 
 ## Description template
 
-Use this structure for ADINC incident Tasks. Preserve field names and order exactly:
+Use this structure for ADINC incident Tasks. **Support Bot / new creates:** preserve field names and this order. **Manual backfill:** the four `*_TIME` lines may be added **anywhere** in the Description as long as each is a `KEY: value` line (audits parse the full text).
 
 ```text
+START_TIME: 
+DETECT_TIME: 
+MITIGATED_TIME: 
+RESOLVED_TIME: 
 INC_NUMBER: 
 TEAM: 
 PIPELINE: 
@@ -69,6 +74,8 @@ EXTERNAL:
 MISSED_SLA: 
 PD_ID: 
 ```
+
+Metric times: **required on every ticket** — US Eastern **`YYYY-MM-DD HH:MM EST`** or **`… ET`** (optional `:SS`; audit rejects `EDT`/`UTC`/`PT`). **Backfill:** four `*_TIME` lines may appear in **any order** in the Description; **clock** order must still make sense (detect on/after start, mitigate on/after detect; equal instants OK). **New creates:** Support Bot keeps timestamp-first order. See [DBX Dashboard](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957) and [adinc-jira-dates.md](../adinc-jira-dates.md).
 
 Fill in values the user provides; leave trailing space after labels when the user did (e.g. `TEAM:  ELSA`).
 
@@ -95,7 +102,7 @@ Always read the tool descriptor under `user-jira-server` before calling `CallMcp
 
 **Current user (assign to self):** `jira_current_user` → use `emailAddress` as assignee.
 
-**Set P1 when SLA missed** (after create):
+**Set Jira priority** (after create, from Priority Framework — example P2):
 
 ```json
 {
@@ -104,13 +111,13 @@ Always read the tool descriptor under `user-jira-server` before calling `CallMcp
   "arguments": {
     "issue_key": "ADINC-856",
     "fields": {
-      "priority": { "name": "P1" }
+      "priority": { "name": "P2" }
     }
   }
 }
 ```
 
-Apply when description `MISSED_SLA:` is `Y`, `Yes`, `YES`, or begins with `Yes` (e.g. `Yes, data is available...`). Do **not** set P1 for `N`, `No`, `NO`, or `NA`.
+Use evidence from revenue, customer impact, and platform scale — not `MISSED_SLA` alone.
 
 **Update Notes (RCA) on existing ticket** — General tab only; see [adinc-jira-notes.md](../adinc-jira-notes.md):
 
@@ -136,7 +143,7 @@ Apply when description `MISSED_SLA:` is `Y`, `Yes`, `YES`, or begins with `Yes` 
 - Never log or return API tokens or credentials.
 - If assignee lookup fails, create unassigned only if the user agrees; otherwise ask for their `@disney.com` email.
 - Do not use display name or `"Last, First X"` as assignee on create — Jira returns "User does not exist." Use `accountId` from `jira_search_users` or assign via `jira_update_issue` after create.
-- **MISSED_SLA → P1:** affirmative SLA miss values require priority `P1` via post-create update.
+- **`MISSED_SLA` ≠ priority:** set `MISSED_SLA` for SLA reporting; assign **P1–P5** via Priority Framework (no auto-P1 on `Y`).
 - After create, link: `https://deept.atlassian.net/browse/{KEY}`
 
 ## Examples

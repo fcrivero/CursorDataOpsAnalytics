@@ -2,18 +2,32 @@
 
 ## Required description fields
 
+DBX metric keys (Checks 1, 9): [DBX Dashboard — MTTD, MTTM, MTTR](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957). Check 9 output: **Date/Time Verification** — all four fields in Description; format per §5; suffix **`EST`** or **`ET`** (`adinc_incident_times_check.py`).
+
 | # | Field | Example valid values |
 |---|-------|---------------------|
-| 1 | INC_NUMBER | `INC29062571`, `NA` (valid when no ServiceNow INC) |
-| 2 | TEAM | **`ads-data-support` only** (fixed; see Check 6 — Allowed Values) |
-| 3 | PIPELINE | `ADM - Segmentation`, `BI Goldmine`, `NA`, `Waiting for RCA` (allowlist) |
-| 4 | DAG | `ap_addr_bi_gen_programmatic_prod`, `NA` |
-| 5 | TASK | `conf-dq-check-app`, `NA` |
-| 6 | SOURCE_SYSTEM | `3P Vendor - STAQ`, `ADM - Targeting` (allowlist) |
-| 7 | ISSUE_CATEGORY | `Data - Upstream Delay`, `Data - DQ` (allowlist; case-sensitive) |
-| 8 | EXTERNAL | `Y`, `N`, `NA`, `N/A` |
-| 9 | MISSED_SLA | `Y`, `N`, `NA`, `N/A` |
-| 10 | PD_ID | `1234`, `5306811`, `NA` (valid when no ServiceNow INC) |
+| 1 | START_TIME | `2026-11-20 09:00 EST` — Incident Start (impact began) |
+| 2 | DETECT_TIME | `2026-11-20 09:15 EST` — Detected (PD page / awareness) |
+| 3 | MITIGATED_TIME | `2026-11-20 09:45 EST` — Impact stopped |
+| 4 | RESOLVED_TIME | `2026-11-20 11:30 EST` — Durable fix (not Jira Done alone) |
+| 5 | INC_NUMBER | `INC29062571`, `NA` (valid when no ServiceNow INC) |
+| 6 | TEAM | **`ads-data-support` only** (fixed; see Check 6 — Allowed Values) |
+| 7 | PIPELINE | `ADM - Segmentation`, `BI Goldmine`, `NA`, `Waiting for RCA` (allowlist) |
+| 8 | DAG | `ap_addr_bi_gen_programmatic_prod`, `NA` |
+| 9 | TASK | `conf-dq-check-app`, `NA` |
+| 10 | SOURCE_SYSTEM | `3P Vendor - STAQ`, `ADM - Targeting` (allowlist) |
+| 11 | ISSUE_CATEGORY | `Data - Upstream Delay`, `Data - DQ` (allowlist; case-sensitive) |
+| 12 | EXTERNAL | `Y`, `N`, `NA`, `N/A` |
+| 13 | MISSED_SLA | `Y`, `N`, `NA`, `N/A` |
+| 14 | PD_ID | `1234`, `5306811`, `NA` (valid when no ServiceNow INC) |
+
+Optional: `PRIOR_ADINC`
+
+### Field position (backfill)
+
+- Audits **do not** require the four `*_TIME` lines at the top of the Description.
+- Anywhere in the body is valid: after `INC_NUMBER`, below `PD_ID`, appended before free-text narrative, etc.
+- Parser: line-anchored `KEY: value`; duplicate keys → last line wins.
 
 ## Common misspellings
 
@@ -35,7 +49,7 @@ Synced with [jira-adinc-tickets/reference.md](../jira-adinc-tickets/reference.md
 | `SOURCE_SYSTEM` | Exact allowlist match; `NA`/`N/A` also allowed (placeholder) |
 | `PIPELINE` | Exact allowlist match (`NA` is on allowlist) |
 
-When updating allowlists in `jira-adinc-tickets`, update `adinc_field_allowlists.py` in the same change.
+When updating allowlists in `jira-adinc-tickets`, update `adinc_field_allowlists.py` in the same change. **SOURCE_SYSTEM (2026-11-20):** `ACP`, `DCM` added per ADINC Support Bot (Teams).
 
 ## Invalid value matrix by check
 

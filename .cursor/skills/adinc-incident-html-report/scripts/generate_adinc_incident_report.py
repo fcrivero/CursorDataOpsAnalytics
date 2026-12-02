@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Ads Data ADINC incident metrics HTML from live Jira + Confluence."""
+"""Generate Ads Data ADINC incident metrics HTML from live Jira."""
 from __future__ import annotations
 
 import argparse
@@ -9,13 +9,7 @@ from calendar import month_name, monthrange
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from adinc_confluence import enrich_mttd
-from adinc_credentials import (
-    confluence_auth_header,
-    jira_auth_header,
-    load_confluence_env,
-    load_jira_env,
-)
+from adinc_credentials import jira_auth_header, load_jira_env
 from adinc_fetch import jira_search
 from html_report import ALL_METRICS, ReportConfig, build
 
@@ -115,6 +109,11 @@ def main() -> int:
             parser.error("--start and --end must be used together")
         start = date.fromisoformat(args.start)
         end_inclusive = date.fromisoformat(args.end)
+        if (start.year, start.month) != (end_inclusive.year, end_inclusive.month):
+            parser.error(
+                "--start and --end must fall in the same calendar month "
+                "(weekly charts use a single month). Use --month YYYY-MM or shorten the range."
+            )
         year, month = start.year, start.month
         end_exclusive = end_inclusive + timedelta(days=1)
         label = f"{start.isoformat()} – {end_inclusive.isoformat()}"
@@ -141,30 +140,15 @@ def main() -> int:
     except RuntimeError as exc:
         print(exc, file=sys.stderr)
         print(
-            "Fallback: use Jira MCP (user-jira-server) + Confluence MCP to build a JSON snapshot, "
+            "Fallback: use Jira MCP (user-jira-server) to build a JSON snapshot, "
             "then pass --json-snapshot if you add that loader.",
             file=sys.stderr,
         )
         return 1
 
-    confluence_auth: str | None = None
-    if metrics & {"mttd"}:
-        load_confluence_env()
-        try:
-            confluence_auth = confluence_auth_header()
-        except RuntimeError as exc:
-            print(f"Warning: {exc}", file=sys.stderr)
-            print("  MTTD will skip Confluence RCA fetch; use --exclude mttd to silence.", file=sys.stderr)
-
     print(f"Fetching resolved ADINC: {jql}", flush=True)
     resolved = jira_search(jql)
     print(f"  {len(resolved)} resolved", flush=True)
-
-    if metrics & {"mttd"} and confluence_auth:
-        print("Enriching MTTD from Confluence RCA pages …", flush=True)
-        resolved = [enrich_mttd(i, confluence_auth) for i in resolved]
-    elif metrics & {"mttd"}:
-        resolved = [enrich_mttd(i, None) for i in resolved]
 
     open_issues: list[dict] = []
     if not args.no_open_count:
@@ -175,7 +159,7 @@ def main() -> int:
 
     payload = {
         "fetched_at": datetime.now(timezone.utc).isoformat(),
-        "source": "adinc-incident-html-report skill (Jira REST + Confluence)",
+        "source": "adinc-incident-html-report skill (Jira REST; Description *_TIME metrics)",
         "jql_resolved": jql,
         "jql_open": 'project = ADINC AND status != Done ORDER BY updated DESC'
         if not args.no_open_count

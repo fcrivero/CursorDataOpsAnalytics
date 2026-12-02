@@ -191,6 +191,8 @@ Runbook: {runbook_url}
 
 ## Teams closeout
 
+Same paste rules as [MS Teams handoff](../dataops-pd-incident-analysis/reference.md#paste-safety--no-markdown-mandatory) — **no `**` or other Markdown** inside the fence.
+
 ```
 {job_name} {oncall_tag}
 

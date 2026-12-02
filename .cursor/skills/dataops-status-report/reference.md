@@ -10,7 +10,7 @@ Teams delivery uses HTML. Post with `teams channel reply` and **`--content-type 
 
 You **may** read the latest Foundations **Data Operations** reply (e.g. message `1794507463414`) to confirm **heading order, rubric labels, bullet layout, and table columns**.
 
-You **must not** copy, paraphrase closely, or recycle Vijaya’s (or any prior week’s) sentences. Every narrative bullet must be **new prose** derived from **SKRULL**, **ADINC**, and **Cerebro** for the requested period. If Jira/minutes are thin, say so in **Sources used** — do not backfill from last week’s Teams post.
+You **must not** copy, paraphrase closely, or recycle Vijaya’s (or any prior week’s) sentences. Every narrative bullet must be **new prose** derived from **SKRULL**, **ADINC**, and **user-pushed DataOps notes** (push log) for the requested period. If Jira/minutes are thin, say so in **Sources used** — do not backfill from last week’s Teams post.
 
 ## Narrative layout — rubric bullets (mandatory)
 
@@ -219,30 +219,22 @@ Compress RCA for the table: root cause; resolution; SLA/customer impact. Preserv
 
 **Sort order:** descending by Date (most recent first), then key.
 
-## Cerebro ingested DataOps meetings
+## User-pushed DataOps meeting notes (mandatory)
 
-From the user's meeting-ingest log, prioritize rows like:
+Read [cerebro-meeting-push-log.md](../cerebro-meeting-push-log.md). **Only** notes you pushed (`pusher_email` = current user) with `squad: dataops` and `meeting_date` in the reporting window.
 
-| Date | Meeting | Cerebro ID |
-|------|---------|------------|
-| 2026-11-12 | SKRULL DSU | `mn-eb7882ab` |
-| 2026-11-12 | DataOps Standardization update | `mn-2d725e09` |
-| 2026-11-12 | ADINC Dashboard - Weekly Review | `mn-2e212b06` |
-
-**Search patterns (VPN):**
-
-```text
-CallDynamicTool user-ads-cerebro-qa search_disney_ad_platform
-  question: "List meeting notes from {start} to {end} for SKRULL DSU, DataOps Standardization, ADINC Dashboard, DataOps Incident Review with full content"
-```
+1. Parse `~/.cursor/skills/meeting-push-log.jsonl` → list of `cerebro_id` for the period.
+2. Fetch each note by ID (VPN):
 
 ```text
 CallDynamicTool user-ads-cerebro-qa search_knowledge
-  query: "mn-eb7882ab action items decisions"
+  query: "mn-eb7882ab full meeting notes action items decisions"
   limit: 5
 ```
 
-**Fallback:** [meeting-action-items-report](../meeting-action-items-report/SKILL.md) per-day queries for the range.
+3. If the log has **no** in-range `dataops` rows, say so in chat — do **not** backfill from open-ended Cerebro search unless the user requests it.
+
+Upstream: [meeting-notes-ingest](../meeting-notes-ingest/SKILL.md) appends each successful push to the log.
 
 ## Date parsing
 

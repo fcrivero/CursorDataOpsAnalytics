@@ -414,6 +414,24 @@ Thread takeaways may inform **Root Cause**, **On-Call Recommendation**, and the 
 
 Output for Teams copy-paste must be **plain text and ASCII labels only**. Do **not** include inline icons (PagerDuty, Databricks, Confluence glyphs), emoji, or markdown images — they **break or render wrong** when pasted into Teams. Use lines such as `PD: https://…` and `Databricks run: https://…` instead of logo characters or rich previews.
 
+### Paste safety — no Markdown (mandatory)
+
+Anything the user copy-pastes into **Microsoft Teams** or Support Bot intake must **not** use Markdown formatting. Teams shows literal characters instead of rendering bold/italic.
+
+**Applies to:** Step 7b MS Teams handoff, Step 7c ADINC block, ad-hoc **DEV escalation** messages (`Draft DEV message`, `message for dev team`), and [dataops-pd-long-run](../dataops-pd-long-run/SKILL.md) Step 6 / Teams closeout templates.
+
+**Inside fenced `text` blocks only** (not in skill prose or the full markdown report):
+
+| Forbidden | Use instead |
+|-----------|-------------|
+| `**bold**` or `__bold__` | Plain text, or ALL CAPS for section titles (`SUMMARY`, `ROOT CAUSE`) |
+| `*italic*` | Plain text |
+| `` `backticks` `` for emphasis | Plain identifiers (`task_key`, job names) |
+| `#` headings inside the block | ALL CAPS line headers (existing templates) |
+| Markdown lists `- item` / `1.` | Bullets with `•` or short labeled lines |
+
+**Agent check:** Before sending a Teams or ADINC code block, search the block body for `**`, `` ` ``, and leading `#` — remove or rewrite if found. Section labels like `SUMMARY` stay unadorned (no asterisks).
+
 ### MS Teams title line
 
 Build the **first line** of the message from the incident `title`:
@@ -438,7 +456,7 @@ Build the **first line** of the message from the incident `title`:
 | **SUMMARY** | MS Teams | Step 7b template | PD#, status, run, workspace, DBX run URL, runbook — **omit** Job (line 1 title), Urgency, Team, Opened, PD URL |
 | **ROOT CAUSE** | MS Teams | Step 4b-leaf / DBX | 2–4 sentences — **verbatim leaf error**, include `task_key` / attempt; never wrapper |
 | **Closing line** | MS Teams (last line) | Step 6-teams-close | Direct **question or comment** to on-call (`@tag`) — not an ALL CAPS header |
-| **ADINC FIELDS** | ADINC block | Step 6b | All 10 ADINC description fields |
+| **ADINC FIELDS** | ADINC block | Step 6b | Support Bot order: 4 timestamps, then 10 tracking fields; only **DETECT_TIME** prefilled |
 | **DEV INPUT NEEDED** | ADINC block | Step 6b flags | Bullets for fields needing dev input — omit if none |
 
 **MS Teams exclusions:** Do not include alert URL (reachable from PD link), **MS Teams channel context** (full report section), **On-Call Recommendation**, **Similar Past Incidents**, or ADINC fields in the Teams message.
@@ -474,7 +492,7 @@ Separate output block under heading `## ADINC` — **after** the MS Teams messag
 
 **Allowlists:** `PIPELINE`, `ISSUE_CATEGORY`, and `SOURCE_SYSTEM` must be **exact** matches from [jira-adinc-tickets/reference.md](../jira-adinc-tickets/reference.md) (same lists as `jira-adinc-audit` Check 6). Never invent values or append `<<< DEV TO CONFIRM >>>` on the value line.
 
-Ten fields for ADINC description — per [ServiceNow/JIRA(ADINC) config](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/192841984/ServiceNow+JIRA+ADINC+-+Incident+Tags+and+Tracking+Configuration).
+**Ten tracking fields** plus **four US Eastern timestamps** for ADINC description — tracking per [ServiceNow/JIRA(ADINC) config](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/192841984/ServiceNow+JIRA+ADINC+-+Incident+Tags+and+Tracking+Configuration); timestamps per [DBX Dashboard — MTTD, MTTM, MTTR](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR).
 
 #### PIPELINE mapping (PD title → allowlist value)
 
@@ -515,17 +533,30 @@ Ten fields for ADINC description — per [ServiceNow/JIRA(ADINC) config](https:/
 | Vendor API / sync failure | `Vendor - API` |
 | RCA unknown | `Waiting for RCA` |
 
-#### Suggested ticket title (canonical PD alert taxonomy)
+#### Suggested ticket title (ADINC Jira summary)
 
-Use the PD incident **title** truncated before the first ` on ` — same segments as Datadog/PagerDuty alerts. Reference: [Data Pipelines Confluence Structure — Standard (Canonical alert taxonomy)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/2895637552/Data+Pipelines+Confluence+Structure-+Standard).
+Match [jira-adinc-tickets — Summary title format](../jira-adinc-tickets/reference.md#summary-title-format-inc_numberna-only) (`jira-adinc-audit` Check 5). **Not** the raw PD monitor title.
 
-| Full PD title | Suggested ticket title for Support Bot |
-|---------------|--------------------------------------|
-| `[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod on @databricks_job_run_id:560874309866315,…` | `[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod` |
-| `[AP][BI][Goldmine][Long Run] ap_addr_bi_gen_programmatic_prod on env:prod,operation_name:…` | `[AP][BI][Goldmine][Long Run] ap_addr_bi_gen_programmatic_prod` |
-| `[AP][ODS][Metrics][Fail] ap_addr_ods_metrics_line_item_metrics_prod on @databricks_job_run_id:…` | `[AP][ODS][Metrics][Fail] ap_addr_ods_metrics_line_item_metrics_prod` |
+**Live ADINC block:** one **concrete** title for the current incident — real bracket labels from PD/`PIPELINE`, DAG/job name, and a short description. **Never** output generic slots (`Team`, `SubTeam`, `{job_name}`).
 
-Preserve bracket segments (`[Fail]`, `[Long Run]`, etc.) from the PD title — do not strip alert-type qualifiers.
+| Full PD title | Suggested ADINC Jira title (this incident) |
+|---------------|-------------------------------------------|
+| `[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod on …` | `[AP][ODS][Core][Fail]ap_addr_ods_core_news_ent_hourly_dq_prod- enriched_pod_fill_sensor upstream not ready` |
+| `[AP][BI][Goldmine][Long Run] ap_addr_bi_gen_programmatic_prod on …` | `[AP][ADI][BI][Long Run]ap_addr_bi_gen_programmatic_prod- job duration exceeded threshold` |
+
+#### Incident timestamps (Support Bot — US Eastern)
+
+**ADINC FIELDS** field order matches Support Bot intake: timestamps first, then `INC_NUMBER`, then the remaining tracking keys (see template below).
+
+Format: `YYYY-MM-DD HH:MM EST` or `ET` (24-hour US Eastern; not `EDT`). Dashboard definitions: [DBX incident metrics](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3214953957/DBX+Dashboard+Incident+Metrics+MTTD+MTTM+MTTR).
+
+| Field | Rule |
+|-------|------|
+| **DETECT_TIME** | **Only Data Ops prefill:** PD alert time (`created_at` / first trigger) → America/New_York |
+| **START_TIME** | Impact start — DEV only (do not auto-fill from DBX run start) |
+| **MITIGATED_TIME** | Impact stopped — DEV |
+| **RESOLVED_TIME** | Durable fix — DEV |
+| **Unknown** | For START / MITIGATED / RESOLVED not yet known, use **same value as DETECT_TIME** in Support Bot, then **update the ADINC ticket** when times are confirmed |
 
 #### Field reference
 
@@ -536,15 +567,16 @@ Preserve bracket segments (`[Fail]`, `[Long Run]`, etc.) from the PD title — d
 | **EXTERNAL** | `Y` or `N` only |
 | **MISSED_SLA** | DEV provides `Y`, `N`, or `NA` — never auto-fill |
 | **PD_ID** | PD `incident_number` |
+| **START_TIME** … **RESOLVED_TIME** | US Eastern; see timestamp table above |
 
 #### DEV RESPONSIBILITIES (always include)
 
 | Requirement | Wording in output |
 |-------------|-------------------|
 | Ticket creation | Create via Support Bot (run `/support` in Microsoft Teams) |
-| SLA miss → P1 | If `MISSED_SLA` is Y or Yes, set ticket priority to **P1** (per `jira-adinc-tickets`) |
-| Assignee | Assign to **DEV on-call** or **owning DEV engineer** — include `{@oncall tag}` from incident when known |
-| RCA deadline | Provide RCA in ticket **General → Notes** within **2 days** — not Comments (see [adinc-jira-notes.md](../adinc-jira-notes.md)) |
+| Priority | Set ticket priority per [ADINC Incident Priority Framework (P1–P5)](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5) |
+| RCA deadline | Please provide RCA within **2 days** — do not use Comments |
+| Placeholder times | If START / MITIGATED / RESOLVED are unknown at intake, enter **DETECT_TIME** for each, then correct in the ticket when confirmed |
 
 #### DEV INPUT NEEDED
 
@@ -554,19 +586,21 @@ ADINC block template:
 
 ```
 ADINC — {@oncall tag} please create ADINC Ticket
-Data Ops suggests values below. DEV team: create the ADINC ticket via Support Bot (/support).
 
 DEV RESPONSIBILITIES
 • Create via Support Bot (run /support in Microsoft Teams).
-• If MISSED_SLA is Y or Yes, set ticket priority to P1.
-• Assign the ticket to the DEV on-call or owning DEV engineer.
-• Provide RCA in the ticket's General → Notes section within 2 days — do not use Comments.
+• Set ticket priority per ADINC Incident Priority Framework (P1–P5): https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5
+• Please provide RCA within 2 days — do not use Comments.
+• Unknown START / MITIGATED / RESOLVED: use DETECT_TIME in Support Bot, then update the ADINC ticket when times are confirmed.
 
-SUGGESTED TICKET TITLE
-{pd_title_truncated_at_first_" on "}
-Ref: https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/2895637552/Data+Pipelines+Confluence+Structure-+Standard
+SUGGESTED TICKET TITLE (Support Bot: ADINC Jira Title)
+{concrete ADINC summary for this PD — e.g. [AP][ODS][Core][Fail]ap_addr_…- short description}
 
-ADINC FIELDS (copy into Support Bot)
+ADINC FIELDS (copy into Support Bot — field order mandatory)
+START_TIME:     {DETECT_TIME when unknown — DEV updates in ticket}
+DETECT_TIME:    {YYYY-MM-DD HH:MM EST or ET — PD alert time only; Data Ops may prefill this field}
+MITIGATED_TIME: {DETECT_TIME when unknown — DEV updates in ticket}
+RESOLVED_TIME:  {DETECT_TIME when unknown — DEV updates in ticket}
 INC_NUMBER:     {NA or INC#}
 TEAM:           ads-data-support
 PIPELINE:       {allowlist value}
@@ -579,6 +613,7 @@ MISSED_SLA:     {leave blank or NA — DEV to fill}
 PD_ID:          {incident_number}
 
 DEV INPUT NEEDED
+• START_TIME / MITIGATED_TIME / RESOLVED_TIME — replace DETECT_TIME placeholders with confirmed times in the ADINC ticket when known
 • {FIELD} — confirm or replace suggested value; allowed: {short list from allowlist when applicable}
 • ...
 ```
@@ -614,19 +649,20 @@ Keep PD open; escalate to @oncall-segmentation — repair inbound run 4473138022
 
 ```
 ADINC — @oncall-segmentation please create ADINC Ticket
-Data Ops suggests values below. DEV team: create the ADINC ticket via Support Bot (/support).
 
 DEV RESPONSIBILITIES
 • Create via Support Bot (run /support in Microsoft Teams).
-• If MISSED_SLA is Y or Yes, set ticket priority to P1.
-• Assign the ticket to the DEV on-call or owning DEV engineer (@oncall-segmentation).
-• Provide RCA in the ticket's General → Notes section within 2 days — do not use Comments.
+• Set ticket priority per ADINC Incident Priority Framework (P1–P5): https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5
+• Please provide RCA within 2 days — do not use Comments.
 
 SUGGESTED TICKET TITLE
-[AP][ADM][segmentation][Fail] ap_addr_audience_hulu_fandom_serving_prod
-Ref: https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/2895637552/Data+Pipelines+Confluence+Structure-+Standard
+[AP][ADM][Segmentation][Fail]ap_addr_audience_hulu_fandom_serving_prod- hulu_fandom_inbound_job_sensor upstream not ready
 
 ADINC FIELDS (copy into Support Bot)
+START_TIME:     2026-03-12 12:04 EST
+DETECT_TIME:    2026-03-12 12:04 EST
+MITIGATED_TIME: 2026-03-12 12:04 EST
+RESOLVED_TIME:  2026-03-12 12:04 EST
 INC_NUMBER:     NA
 TEAM:           ads-data-support
 PIPELINE:       ADM - Segmentation
@@ -639,6 +675,7 @@ MISSED_SLA:
 PD_ID:          5548051
 
 DEV INPUT NEEDED
+• START_TIME / MITIGATED_TIME / RESOLVED_TIME — replace DETECT_TIME placeholders with confirmed times in the ADINC ticket
 • SOURCE_SYSTEM — confirm after RCA: ADM - Segmentation | 3P Vendor - Hightouch | Waiting for RCA
 • ISSUE_CATEGORY — confirm: Data - Upstream Delay | Data - Partial | Waiting for RCA
 • TASK — confirm leaf: hulu_fandom_inbound_job_sensor vs upstream segment-data-loading-app
@@ -650,19 +687,20 @@ DEV INPUT NEEDED
 
 ```
 ADINC — @oncall-adi-data-core please create ADINC Ticket
-Data Ops suggests values below. DEV team: create the ADINC ticket via Support Bot (/support).
 
 DEV RESPONSIBILITIES
 • Create via Support Bot (run /support in Microsoft Teams).
-• If MISSED_SLA is Y or Yes, set ticket priority to P1.
-• Assign the ticket to the DEV on-call or owning DEV engineer (@oncall-adi-data-core).
-• Provide RCA in the ticket's General → Notes section within 2 days — do not use Comments.
+• Set ticket priority per ADINC Incident Priority Framework (P1–P5): https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5
+• Please provide RCA within 2 days — do not use Comments.
 
 SUGGESTED TICKET TITLE
-[AP][ODS][Core][Fail] ap_addr_ods_core_news_ent_hourly_dq_prod
-Ref: https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/2895637552/Data+Pipelines+Confluence+Structure-+Standard
+[AP][ODS][Core][Fail]ap_addr_ods_core_news_ent_hourly_dq_prod- enriched_pod_fill_sensor upstream not ready
 
 ADINC FIELDS (copy into Support Bot)
+START_TIME:     2026-06-18 11:22 EST
+DETECT_TIME:    2026-06-18 11:22 EST
+MITIGATED_TIME: 2026-06-18 11:22 EST
+RESOLVED_TIME:  2026-06-18 11:22 EST
 INC_NUMBER:     NA
 TEAM:           ads-data-support
 PIPELINE:       ODS - Data Core
@@ -675,6 +713,7 @@ MISSED_SLA:
 PD_ID:          5702691
 
 DEV INPUT NEEDED
+• START_TIME / MITIGATED_TIME / RESOLVED_TIME — replace DETECT_TIME placeholders with confirmed times in the ADINC ticket
 • TASK — confirm leaf: enriched_pod_fill_sensor vs upstream f_pod_fill_enriched producer
 • SOURCE_SYSTEM — confirm: ODS - Data Core | Waiting for RCA
 • ISSUE_CATEGORY — confirm: Data - Upstream Delay | Data - DQ | Waiting for RCA
@@ -685,18 +724,20 @@ DEV INPUT NEEDED
 
 ```
 ADINC — @oncall-ods-metrics please create ADINC Ticket
-Data Ops suggests values below. DEV team: create the ADINC ticket via Support Bot (/support).
 
 DEV RESPONSIBILITIES
 • Create via Support Bot (run /support in Microsoft Teams).
-• If MISSED_SLA is Y or Yes, set ticket priority to P1.
-• Assign the ticket to the DEV on-call or owning DEV engineer (@oncall-ods-metrics).
-• Provide RCA in the ticket's General → Notes section within 2 days — do not use Comments.
+• Set ticket priority per ADINC Incident Priority Framework (P1–P5): https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5
+• Please provide RCA within 2 days — do not use Comments.
 
 SUGGESTED TICKET TITLE
-[AP][ODS][Metrics][Fail] ap_addr_ods_metrics_mc_metadata_dq_prod
+[AP][ODS][METRICS][Fail]ap_addr_ods_metrics_mc_metadata_dq_prod- dq_a_line_item_metrics constraints violated
 
 ADINC FIELDS (copy into Support Bot)
+START_TIME:     2026-02-05 10:45 EST
+DETECT_TIME:    2026-02-05 10:45 EST
+MITIGATED_TIME: 2026-02-05 10:45 EST
+RESOLVED_TIME:  2026-02-05 10:45 EST
 INC_NUMBER:     NA
 TEAM:           ads-data-support
 PIPELINE:       ODS - Metrics
@@ -709,9 +750,49 @@ MISSED_SLA:
 PD_ID:          5546450
 
 DEV INPUT NEEDED
+• START_TIME / MITIGATED_TIME / RESOLVED_TIME — replace DETECT_TIME placeholders with confirmed times in the ADINC ticket
 • SOURCE_SYSTEM — confirm after RCA: ODS - Metrics | Waiting for RCA
 • ISSUE_CATEGORY — confirm: Data - DQ | Data - Upstream Delay
 • MISSED_SLA — Y/N did MC Metadata metrics pipeline miss SLA?
+```
+
+### Example ADINC block (#6239452 — Long Run)
+
+PD title brackets → Team `ADM`, SubTeam `Targeting` (from alert, not a skill default). Long Run page while run **762456732589883** still **RUNNING** on `gen_user_brand_exposure_diff`. Related prior Fail: **ADINC-925**. Oncall: **@oncall-audience-targeting**.
+
+```
+ADINC — @oncall-audience-targeting please create ADINC Ticket
+
+DEV RESPONSIBILITIES
+• Create via Support Bot (run /support in Microsoft Teams).
+• Set ticket priority per ADINC Incident Priority Framework (P1–P5): https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/3216040216/ADINC+Incident+Priority+Framework+P1+P5
+• Please provide RCA within 2 days — do not use Comments.
+• Unknown START / MITIGATED / RESOLVED: use DETECT_TIME in Support Bot, then update the ADINC ticket when times are confirmed.
+
+SUGGESTED TICKET TITLE
+[AP][ADM][Targeting][Long Run]ap_addr_audience_compliance_manager_ccpa_user_brands_exposure_disney_plus_prod- gen_user_brand_exposure_diff exceeded Datadog duration threshold
+
+ADINC FIELDS (copy into Support Bot)
+START_TIME:     2026-11-24 13:09 EST
+DETECT_TIME:    2026-11-24 13:09 EST
+MITIGATED_TIME: 2026-11-24 13:09 EST
+RESOLVED_TIME:  2026-11-24 13:09 EST
+INC_NUMBER:     NA
+TEAM:           ads-data-support
+PIPELINE:       ADM - Targeting
+DAG:            ap_addr_audience_compliance_manager_ccpa_user_brands_exposure_disney_plus_prod
+TASK:           gen_user_brand_exposure_diff
+SOURCE_SYSTEM:  ADM - Targeting
+ISSUE_CATEGORY: Waiting for RCA
+EXTERNAL:       N
+MISSED_SLA:     
+PD_ID:          6239452
+
+DEV INPUT NEEDED
+• START_TIME / MITIGATED_TIME / RESOLVED_TIME — replace DETECT_TIME placeholders when impact start, mitigation, and resolution are confirmed (PD #6239452 opened 2026-11-24T18:09:55Z → 13:09 EST)
+• ISSUE_CATEGORY — confirm after RCA: Waiting for RCA | Spark | Code - Schedule (Long Run duration)
+• MISSED_SLA — Y/N did CCPA user brands exposure miss SLA?
+• LINK — ADINC-925 if this Long Run should reference the prior Fail RCA
 ```
 
 ## Legacy automated summary note format (deprecated for RCA)

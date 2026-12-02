@@ -201,9 +201,11 @@ CallDynamicTool user-ads-cerebro-qa push_meeting_notes
   "content": "<markdown from Step 4 — must include Meeting time + Action items by attendee>",
   "date": "<YYYY-MM-DD from scheduled start>",
   "attendees": "<comma-separated: transcript speakers + action-item owners, deduped>",
-  "tags": "teams-transcript,daily-ingest,<slug-from-subject>"
+  "tags": "teams-transcript,daily-ingest,<slug-from-subject>,squad-<dataops|analytics>"
 }
 ```
+
+Add `squad-dataops` or `squad-analytics` to **tags** using [cerebro-meeting-push-log.md](../cerebro-meeting-push-log.md) title rules.
 
 **`attendees` field rule:** Include everyone who **spoke** OR **owns an action item**. Do not list all calendar invitees in this field unless they also spoke or have an assigned action. Full invitee list stays in the `Calendar invitees` section of `content`.
 
@@ -227,6 +229,18 @@ CallDynamicTool user-ads-cerebro-qa run_skill
   "input_text": "Ingest meeting notes for <subject> on <date>:\n\n<markdown>"
 }
 ```
+
+### Step 5b — Append push log (mandatory after successful push)
+
+After each successful `push_meeting_notes` (or fallback skill push), capture **`cerebro_id`** (`mn-*`) from the MCP response and append **one JSON line** to `~/.cursor/skills/meeting-push-log.jsonl` per [cerebro-meeting-push-log.md](../cerebro-meeting-push-log.md):
+
+1. `teams --agent user me` → `pusher_email`
+2. Classify `squad`: `dataops` or `analytics` (same table as push log doc)
+3. Append: `meeting_date`, `pushed_at` (UTC now), `title`, `cerebro_id`, `squad`, `pusher_email`, `tags`
+
+Skip append on dry run or failed push. **Do not** append duplicate `cerebro_id` for the same `meeting_date` unless user said re-ingest.
+
+Status reports (**dataops-status-report**, **analytics-status-report**) read this file for the reporting period.
 
 ### Step 6 — Report results
 
@@ -256,5 +270,7 @@ If dry run, show summaries without calling `push_meeting_notes`.
 
 ## Related skills
 
+- [cerebro-meeting-push-log.md](../cerebro-meeting-push-log.md) — JSONL index written on each push (read by status reports)
+- [dataops-status-report](../dataops-status-report/SKILL.md) / [analytics-status-report](../analytics-status-report/SKILL.md) — consume push log for weekly narratives
 - [teams-cli](../teams-cli/SKILL.md) — meeting list, recordings, transcript commands
 - [teams](../teams/SKILL.md) — MCP-based Teams access (alternative path)

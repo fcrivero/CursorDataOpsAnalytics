@@ -116,13 +116,18 @@ def auth_ok(payload: dict[str, Any] | None, field: str) -> bool:
     return bool(data.get(field))
 
 
-def scan_telemetry(aix_root: Path) -> dict[str, dict[str, Any]]:
+def scan_telemetry(aix_root: Path) -> tuple[dict[str, dict[str, Any]], str | None]:
     usage: dict[str, dict[str, Any]] = {}
     events_file = aix_root / "telemetry" / "events.ndjson"
     if not events_file.is_file():
-        return usage
+        return usage, None
 
-    for line in events_file.read_text(encoding="utf-8", errors="replace").splitlines():
+    try:
+        raw = events_file.read_text(encoding="utf-8", errors="replace")
+    except (PermissionError, OSError) as exc:
+        return usage, f"Could not read telemetry ({exc!s}); last-used omitted"
+
+    for line in raw.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -156,7 +161,7 @@ def scan_telemetry(aix_root: Path) -> dict[str, dict[str, Any]]:
                 "last_command": command or "(startup)",
             }
 
-    return usage
+    return usage, None
 
 
 def check_aix_platform(aix_root: Path) -> dict[str, Any]:
@@ -239,7 +244,7 @@ def main() -> int:
     aix_root = Path(args.aix_root)
     aix_bin = aix_root / "bin"
     platform = check_aix_platform(aix_root)
-    telemetry = scan_telemetry(aix_root)
+    telemetry, telemetry_warning = scan_telemetry(aix_root)
 
     services = [
         evaluate_service(service, aix_bin, telemetry, args.skip_probe)
@@ -249,7 +254,7 @@ def main() -> int:
     healthy = sum(
         1 for s in services if s["health"] in ("Healthy", "Authenticated")
     )
-    payload = {
+    payload: dict[str, Any] = {
         "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "aix_platform": platform,
         "services": services,
@@ -263,6 +268,8 @@ def main() -> int:
             ],
         },
     }
+    if telemetry_warning:
+        payload["telemetry_warning"] = telemetry_warning
 
     print(json.dumps(payload, indent=2))
     return 0

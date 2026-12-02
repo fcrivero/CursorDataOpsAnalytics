@@ -61,9 +61,11 @@ def parse_desc(desc: str) -> dict:
         "PD_ID",
         "PRIOR_ADINC",
     ):
-        m = re.search(rf"{key}:\s*(.+)", text, re.I)
+        m = re.search(rf"\b{key}:[ \t]*(\S.*)", text, re.I)
         if m:
-            out[key] = m.group(1).strip()
+            val = m.group(1).strip()
+            if val:
+                out[key] = val
     return out
 
 
@@ -102,16 +104,30 @@ def fmt_days(days: int | None) -> str:
 
 
 def issue_lifecycle(issue: dict) -> dict:
-    if issue.get("mttr_days") is not None or issue.get("start_date_pick"):
-        return {
-            "mttr_days": issue.get("mttr_days"),
-            "mttm_days": issue.get("mttm_days"),
-            "mttd_days": issue.get("mttd_days"),
-            "start_date_pick": issue.get("start_date_pick"),
-            "end_date": issue.get("end_date"),
-            "completion_date": issue.get("completion_date"),
-        }
-    return compute_metrics(issue)
+    lc = compute_metrics(issue)
+    for k in ("start_date_pick", "end_date", "completion_date"):
+        if issue.get(k) is not None:
+            lc[k] = issue.get(k)
+    return lc
+
+
+def _lifecycle_minutes(lc: dict, metric: str) -> int | None:
+    key = f"{metric}_minutes"
+    if lc.get(key) is not None:
+        return lc[key]
+    days = lc.get(f"{metric}_days")
+    if days is not None:
+        return days * 1440
+    return None
+
+
+def fmt_lifecycle_metric(lc: dict, metric: str) -> str:
+    minutes = _lifecycle_minutes(lc, metric)
+    if minutes is None:
+        return "—"
+    if minutes < 1440:
+        return fmt_duration(minutes * 60)
+    return fmt_days(lc.get(f"{metric}_days"))
 
 
 def cohort_resolution_datetime(issue: dict) -> datetime | None:
@@ -126,7 +142,15 @@ def cohort_resolution_datetime(issue: dict) -> datetime | None:
 
 
 def card_end_date_label(issue: dict) -> str:
-    """Card subtitle: operational End Date (Dates tab); fallback resolution date only if End Date empty."""
+    """Card subtitle: RESOLVED_TIME (Description) when present, else End Date / resolutiondate."""
+    lc = issue_lifecycle(issue)
+    resolved = lc.get("resolved_time")
+    if resolved:
+        try:
+            dt = datetime.fromisoformat(str(resolved))
+            return dt.strftime("%b %d").lstrip("0").replace(" 0", " ")
+        except ValueError:
+            pass
     end = parse_jira_date(issue.get("end_date"))
     if end:
         return end.strftime("%b %d").lstrip("0").replace(" 0", " ")
@@ -155,14 +179,14 @@ def extract_summary(issue: dict) -> str | None:
 
 def extract_rca(issue: dict) -> str | None:
     notes = issue.get("notes") or ""
-    m = re.search(r"(?is)\*?RCA:?\*?\s*(.+?)(?:\n\n|\nRoot Cause|\nResolution|\nActions|\nBusiness impact|\[Confluence)", notes)
+    m = re.search(
+        r"(?is)\*?RCA:?\*?\s*(.+?)(?:\n\n|\nRoot Cause|\nResolution|\nActions|\nBusiness impact|\[Confluence|\Z)",
+        notes,
+    )
     if m:
         t = re.sub(r"\s+", " ", m.group(1).strip())
-        return t[:500] + ("…" if len(t) > 500 else "")
-    m = re.search(r"(?is)^RCA:\s*(.+?)(?:\n\n|\nRoot Cause|\nResolution|\nActions|\nBusiness impact|\[Confluence)", notes)
-    if m:
-        t = re.sub(r"\s+", " ", m.group(1).strip())
-        return t[:500] + ("…" if len(t) > 500 else "")
+        if t:
+            return t[:500] + ("…" if len(t) > 500 else "")
     return None
 
 
@@ -252,18 +276,18 @@ def _metric_spans(lc: dict, cfg: ReportConfig) -> str:
     parts: list[str] = []
     if cfg.includes("mttr"):
         parts.append(
-            f'<span class="inline-flex items-center gap-1" title="Start DatePick → End Date (Done)">'
-            f'<i data-lucide="timer" class="h-3 w-3"></i>MTTR {html.escape(fmt_days(lc.get("mttr_days")))}</span>'
+            f'<span class="inline-flex items-center gap-1" title="RESOLVED_TIME − START_TIME (Incident Start anchor)">'
+            f'<i data-lucide="timer" class="h-3 w-3"></i>MTTR {html.escape(fmt_lifecycle_metric(lc, "mttr"))}</span>'
         )
     if cfg.includes("mttm"):
         parts.append(
-            f'<span class="inline-flex items-center gap-1" title="Start DatePick → Completion Date">'
-            f'<i data-lucide="shield-check" class="h-3 w-3"></i>MTTM {html.escape(fmt_days(lc.get("mttm_days")))}</span>'
+            f'<span class="inline-flex items-center gap-1" title="MITIGATED_TIME − START_TIME">'
+            f'<i data-lucide="shield-check" class="h-3 w-3"></i>MTTM {html.escape(fmt_lifecycle_metric(lc, "mttm"))}</span>'
         )
     if cfg.includes("mttd"):
         parts.append(
-            f'<span class="inline-flex items-center gap-1" title="Defect introduction → Start DatePick (Confluence RCA §5)">'
-            f'<i data-lucide="radar" class="h-3 w-3"></i>MTTD {html.escape(fmt_days(lc.get("mttd_days")))}</span>'
+            f'<span class="inline-flex items-center gap-1" title="DETECT_TIME − START_TIME">'
+            f'<i data-lucide="radar" class="h-3 w-3"></i>MTTD {html.escape(fmt_lifecycle_metric(lc, "mttd"))}</span>'
         )
     if not parts:
         return ""
@@ -316,16 +340,18 @@ def render_card(issue: dict, meta: dict, lc: dict, cfg: ReportConfig) -> str:
 def _kpi_metric_tile(
     title: str,
     icon: str,
-    mean_d: float,
-    med_d: float,
+    mean_minutes: float,
+    med_minutes: float,
     n: int,
     footnote: str,
 ) -> str:
+    mean_label = fmt_duration(mean_minutes * 60) if n else "—"
+    med_label = fmt_duration(med_minutes * 60) if n else "—"
     return f"""
       <div class="border border-neutral-300 rounded-lg p-4">
         <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-neutral-500"><i data-lucide="{icon}" class="h-3.5 w-3.5"></i> {html.escape(title)}</div>
-        <div class="text-3xl font-extrabold tnum mt-2">{html.escape(fmt_days(int(round(mean_d)) if n else None))}</div>
-        <div class="text-xs text-neutral-500 mt-1 leading-snug">median {html.escape(fmt_days(int(med_d) if n else None))} · n={n}</div>
+        <div class="text-3xl font-extrabold tnum mt-2">{html.escape(mean_label)}</div>
+        <div class="text-xs text-neutral-500 mt-1 leading-snug">median {html.escape(med_label)} · n={n}</div>
         <div class="text-[10px] text-neutral-400 mt-1.5 leading-snug">{html.escape(footnote)}</div>
       </div>"""
 
@@ -339,12 +365,8 @@ def _auto_highlights(parsed: list, cfg: ReportConfig) -> str:
         cat_counts[meta.get("ISSUE_CATEGORY") or "Unspecified"] += 1
     top_cat = max(cat_counts.items(), key=lambda x: x[1])[0] if cat_counts else "—"
     metrics_blurb = (
-        "Counts and lifecycle metrics use Jira Start DatePick, Completion Date, and End Date."
-        + (
-            " MTTD uses Confluence Incident History RCA §5 when linked from Notes."
-            if cfg.includes("mttd")
-            else ""
-        )
+        "Lifecycle metrics use Support Bot timestamps in the ADINC Description "
+        "(START_TIME, DETECT_TIME, MITIGATED_TIME, RESOLVED_TIME) per ADSO DBX Dashboard standard."
     )
     return f"""
         <div class="flex items-start gap-3 border border-neutral-300 rounded-lg p-4" style="border-left:4px solid #e11d48">
@@ -377,25 +399,36 @@ def build(issues: list[dict], open_issues: list[dict], cfg: ReportConfig) -> str
     for iss, _, _, _ in parsed:
         pri_counts[iss.get("priority") or "P3"] += 1
 
-    mttr_days_list = [p[3]["mttr_days"] for p in parsed if p[3].get("mttr_days") is not None]
-    mttm_days_list = [p[3]["mttm_days"] for p in parsed if p[3].get("mttm_days") is not None]
-    mttd_days_list = [p[3]["mttd_days"] for p in parsed if p[3].get("mttd_days") is not None]
+    def minutes_list(metric: str) -> list[int]:
+        out: list[int] = []
+        for _, _, _, lc in parsed:
+            m = _lifecycle_minutes(lc, metric)
+            if m is not None:
+                out.append(m)
+        return out
 
-    def mean_days(vals: list[int]) -> float:
+    mttr_minutes_list = minutes_list("mttr")
+    mttm_minutes_list = minutes_list("mttm")
+    mttd_minutes_list = minutes_list("mttd")
+
+    def mean_minutes(vals: list[int]) -> float:
         return sum(vals) / len(vals) if vals else 0.0
 
-    def median_days(vals: list[int]) -> float:
+    def median_minutes(vals: list[int]) -> float:
         if not vals:
             return 0.0
         s = sorted(vals)
-        return float(s[len(s) // 2])
+        mid = len(s) // 2
+        if len(s) % 2:
+            return float(s[mid])
+        return (s[mid - 1] + s[mid]) / 2.0
 
-    mean_mttr_d = mean_days(mttr_days_list)
-    med_mttr_d = median_days(mttr_days_list)
-    mean_mttm_d = mean_days(mttm_days_list)
-    med_mttm_d = median_days(mttm_days_list)
-    mean_mttd_d = mean_days(mttd_days_list)
-    med_mttd_d = median_days(mttd_days_list)
+    mean_mttr_m = mean_minutes(mttr_minutes_list)
+    med_mttr_m = median_minutes(mttr_minutes_list)
+    mean_mttm_m = mean_minutes(mttm_minutes_list)
+    med_mttm_m = median_minutes(mttm_minutes_list)
+    mean_mttd_m = mean_minutes(mttd_minutes_list)
+    med_mttd_m = median_minutes(mttd_minutes_list)
 
     core_keys = [p[0]["key"] for p in parsed if is_core_issue(p[0], p[1])]
     other_keys = [p[0]["key"] for p in parsed if p[0]["key"] not in core_keys]
@@ -461,18 +494,18 @@ def build(issues: list[dict], open_issues: list[dict], cfg: ReportConfig) -> str
     metric_kpis = ""
     if cfg.includes("mttr"):
         metric_kpis += _kpi_metric_tile(
-            "MTTR (mean)", "timer", mean_mttr_d, med_mttr_d, len(mttr_days_list),
-            "Start DatePick → End Date (Done)",
+            "MTTR (mean)", "timer", mean_mttr_m, med_mttr_m, len(mttr_minutes_list),
+            "RESOLVED_TIME − START_TIME (not Jira Done / resolutiondate)",
         )
     if cfg.includes("mttm"):
         metric_kpis += _kpi_metric_tile(
-            "MTTM (mean)", "shield-check", mean_mttm_d, med_mttm_d, len(mttm_days_list),
-            "Start DatePick → Completion Date",
+            "MTTM (mean)", "shield-check", mean_mttm_m, med_mttm_m, len(mttm_minutes_list),
+            "MITIGATED_TIME − START_TIME",
         )
     if cfg.includes("mttd"):
         metric_kpis += _kpi_metric_tile(
-            "MTTD (mean)", "radar", mean_mttd_d, med_mttd_d, len(mttd_days_list),
-            "Defect intro → Start DatePick (Confluence RCA §5)",
+            "MTTD (mean)", "radar", mean_mttd_m, med_mttd_m, len(mttd_minutes_list),
+            "DETECT_TIME − START_TIME (not alert time as Start)",
         )
 
     kpi_count = 2 + sum(1 for m in ("mttr", "mttm", "mttd") if cfg.includes(m))
