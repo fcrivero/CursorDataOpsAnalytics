@@ -2,7 +2,7 @@
 
 **Owner:** Fernando Rivero  
 **Last updated:** 2026-12-01  
-**Next item number:** 15
+**Next item number:** 16
 
 ## Rules
 
@@ -37,6 +37,7 @@
 12. Review [ADM Long-Run Alert Change Review — Segmentation and Targeting 2026-11-16](https://disney-enterprise.atlassian.net/wiki/spaces/adtargeting/pages/3209120557/ADM+Long-Run+Alert+Change+Review+Segmentation+and+Targeting+2026-11-16) and schedule a meeting with DataOps to go through proposed changes by ADM Audience Team — [MS Thread: Audience SLA threshold alignment](https://teams.microsoft.com/l/chat/19%3Ameeting_OWY0N2EwYTYtMDIyNC00MmFmLThhZWItNDJiMzQ4ZWE0NDMy%40thread.v2/conversations?context=%7B%22contextType%22%3A%22chat%22%7D)
 13. Fill Opex initiatives — [MS Thread: Kumari, Ritika — Request to fill the Opex…](https://teams.microsoft.com/l/message/19:4fc48b6a3b0d45939442bbd8db980469@thread.v2/1796208365839?context=%7B%22contextType%22%3A%22chat%22%7D) — [Google Sheets](https://docs.google.com/spreadsheets/d/17FfAABFBKrPNBiV_uvSABX9jycscA2a6tfhptU3EKGU/edit?usp=sharing)
 14. Schedule meeting with DEV team to discuss ADINC block inclusion in DataOps Agent — [MS Thread: Tolkach, Dmytro -ND](https://teams.microsoft.com/l/message/19:f3ddc54b0e2d4d69a16eb18f13a0223a@thread.v2/1796230898616?context=%7B%22contextType%22%3A%22chat%22%7D)
+15. Request DEV team for clarification on DBX ELSA Pipelines and Documentation — [MS Thread: DBX / Disney - KDA Updates & Plan Sync Up v2](https://teams.microsoft.com/l/chat/19%3Ameeting_NTE1ZGJkNDEtYTkzYy00ZmM2LWJhNTMtYzhmZDUwMjFkYTM4%40thread.v2/conversations?context=%7B%22contextType%22%3A%22chat%22%7D) — [Confluence folder](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/folder/3220469467?atlOrigin=eyJpIjoiZmY2NjNkOWU5OTg4NDM4YWJhOGUxM2ZjNmRhNjY5YTQiLCJwIjoiYyJ9)
 
 ---
 
@@ -44,4 +45,4 @@
 
 **Done:** (none yet — November's completed items are in [`november-log.md`](november-log.md))  
 **In progress:** 1, 2, 3  
-**Open:** 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+**Open:** 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
