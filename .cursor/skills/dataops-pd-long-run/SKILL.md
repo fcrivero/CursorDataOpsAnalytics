@@ -25,7 +25,7 @@ Fast **Long Run** workflow: check run status first, then **resolve**, **monitor*
 
 Shared config (input, tags, DBX, patterns): [reference.md](reference.md)
 
-**Incident identity (mandatory):** [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md) — identity gate on every fetch; pre-mutation gate before resolve/note.
+**Incident identity (mandatory):** [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md) — identity gate on every fetch; pre-mutation gate before resolve/note.
 
 ## Prerequisites
 
@@ -266,7 +266,7 @@ Record: `id` (UUID), `incident_number`, `title`, `status`, `created_at`, `servic
 
 ### Step 1-verify — Identity gate (MANDATORY)
 
-Run [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md) checks before alerts or triage:
+Run [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md) checks before alerts or triage:
 
 - PD# from user → `incident_number` must match exactly.
 - UUID from URL → `id` must match.
@@ -584,7 +584,7 @@ CallMcpTool user-pagerduty-mcp-manual manage_incidents
 { "manage_request": { "incident_ids": ["<verified_uuid>"], "status": "resolved" } }
 ```
 
-If MCP write returns empty or errors, REST fallback per [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md) — **only** with `verified_uuid` from the gate.
+If MCP write returns empty or errors, REST fallback per [pagerduty-identity](../dataops-pd-incident-analysis/references/pagerduty-identity.md) — **only** with `verified_uuid` from the gate.
 
 **Post-write verify:** fetch again; assert `status == resolved`. Empty MCP `[]` is not proof. Report PD link using `verified_uuid`.
 
@@ -651,7 +651,7 @@ Do **not** produce ADINC or full similar-incident report here — point to `data
 - Invent run state, errors, or baseline durations — compute from MCP data
 - Use `incident_number` with `list_alerts_from_incident` — use **verified UUID** only
 - Substitute a different incident from conversation context
-- Skip identity gate or pre-mutation gate — see [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md)
+- Skip identity gate or pre-mutation gate — see [pagerduty-identity](../dataops-pd-incident-analysis/references/pagerduty-identity.md)
 - Use `GET /incidents?incident_number=` or `list_incidents[0]` to resolve a PD#
 - Mutate (resolve/note) without post-write status verification
 - Run full ADINC / 90-day similar-incident search in this skill — defer to `dataops-pd-incident-analysis`
@@ -661,4 +661,4 @@ Do **not** produce ADINC or full similar-incident report here — point to `data
 
 - Full RCA / ADINC / past incidents: [dataops-pd-incident-analysis](../dataops-pd-incident-analysis/SKILL.md)
 - Shared PD/DBX reference: [dataops-pd-incident-analysis/reference.md](../dataops-pd-incident-analysis/reference.md)
-- Incident identity safety: [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md)
+- Incident identity safety: [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md)

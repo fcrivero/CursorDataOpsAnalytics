@@ -1,11 +1,10 @@
 ---
 name: dataops-skills-local-pr-sync
 description: >-
-  Compares all Data Ops / SKRULL / ADINC team skills in ~/.cursor/skills to
-  ads-dataenb-dataops-skills on github.twdcgrid.net (every folder on repo main
-  plus local dataops-*, jira-skrull-*, jira-adinc-*, adinc-*, etc.). Skips only
-  ADIA/Analytics skills. Shows diffs, optional multi-select PR sync. AUTO-TRIGGER
-  on **dataops skills**. Use for Dataops skills repo diff, sync, or publish PR.
+  Compares Fernando's Data Ops skills (scripts/fernando_scan_list.txt) in
+  ~/.cursor/skills to ads-dataenb-dataops-skills on github.twdcgrid.net. Skips
+  ADIA/Analytics and team-only skills (e.g. dataops-pd-triage, jira-skrull-*).
+  Shows diffs, optional multi-select PR sync. AUTO-TRIGGER on **dataops skills**.
 ---
 
 # Data Ops skills — local vs team repo + optional PR
@@ -24,7 +23,7 @@ description: >-
 **Default clone:** `~/Documents/AWS/Azure/ads-dataenb-dataops-skills`  
 **Target path in repo:** `ads-dataops-skills/skills/<skill-name>/`
 
-Scan policy and paths: [reference.md](reference.md). **Only ADIA/Analytics** folders are excluded from scan and PR.
+Scan list: [scripts/fernando_scan_list.txt](scripts/fernando_scan_list.txt). Paths: [reference.md](reference.md). **Never** scan team skills (Dmytro triage, `analyze-pd`, `jira-skrull-*`, `pagerduty-incident-identity`, …) unless Fernando adds them to the scan list.
 
 ---
 
@@ -83,9 +82,9 @@ git -C "$env:USERPROFILE\Documents\AWS\Azure\ads-dataenb-dataops-skills" diff --
 
 Note `analyticsSkipped` from JSON (ADIA/Analytics — not scanned).
 
-Show **`local_missing`** rows so Fernando sees repo skills with no local copy (e.g. `dataops-pd-triage` from AIX only).
+Do **not** show repo-only team skills (not on scan list). **`local_missing`** only if a scan-list name is on repo but missing locally (rare).
 
-Sort the table: **`modified` / `new_local` first**, then `local_missing`, then `in_sync` (or hide `in_sync` if the list is long — keep a one-line in_sync count in summary).
+Sort the table: **`modified` / `new_local` first**, then `in_sync` (or collapse in_sync to a count if long).
 
 If **no** skill has `selectableForPr: true`, stop after the table: **“All scanned Data Ops/SKRULL skills match team `main` (or only repo-only / local-missing gaps).”**
 

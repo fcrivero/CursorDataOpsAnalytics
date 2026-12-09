@@ -19,7 +19,7 @@ https://disney.pagerduty.com/incidents/{incident_id}
 
 `incident_id` in URLs is the UUID (e.g. `Q1ZJYTU763M6O0`). PD# (e.g. `5548051`) is the numeric `incident_number`.
 
-**Identity verification (mandatory):** Before trusting or mutating any incident, follow [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md). Always run the **identity gate** after `get_incident` or `GET /incidents/{pd_or_uuid}` — assert `incident_number` and/or UUID match user input. **Never** use `GET /incidents?incident_number=` (invalid filter).
+**Identity verification (mandatory):** Before trusting or mutating any incident, follow [pagerduty-identity.md](references/pagerduty-identity.md). Always run the **identity gate** after `get_incident` or `GET /incidents/{pd_or_uuid}` — assert `incident_number` and/or UUID match user input. **Never** use `GET /incidents?incident_number=` (invalid filter).
 
 `get_incident` accepts PD# or UUID. **`list_alerts_from_incident` requires the verified UUID**, not the PD#.
 
@@ -1292,7 +1292,7 @@ For `#5548051` / `ap_addr_audience_hulu_fandom_serving_prod`:
 
 | Tool | Server | Purpose |
 |------|--------|---------|
-| `get_incident` | PagerDuty | Look up PD# / ID — then [identity gate](../pagerduty-incident-identity/reference.md) |
+| `get_incident` | PagerDuty | Look up PD# / ID — then [identity gate](references/pagerduty-identity.md) |
 | `list_alerts_from_incident` | PagerDuty | Alert custom details — **Job Runbook URL**, DBX/trace links |
 | `confluence_search_content` | Confluence | CQL search for runbook under Data Pipelines (`192841195`) |
 | `list_incident_notes` | PagerDuty | Human notes; legacy automated summary (runbook URL only) |

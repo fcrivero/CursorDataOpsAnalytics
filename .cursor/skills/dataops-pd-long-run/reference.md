@@ -2,7 +2,7 @@
 
 Extends [dataops-pd-incident-analysis/reference.md](../dataops-pd-incident-analysis/reference.md) with Long Run triage patterns and monitor math.
 
-**PagerDuty identity (mandatory):** [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md)
+**PagerDuty identity (mandatory):** [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md)
 
 ## Alert URL to incident
 

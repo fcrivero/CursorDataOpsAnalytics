@@ -35,7 +35,7 @@ Always call `GetMcpTools` before `CallMcpTool`.
 
 Details: [reference.md](reference.md)
 
-**Incident identity (when user asks about one PD#):** [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md) — run identity gate; never use `?incident_number=` query or `list_incidents[0]`.
+**Incident identity (when user asks about one PD#):** [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md) — run identity gate; never use `?incident_number=` query or `list_incidents[0]`.
 
 ## Inputs
 
@@ -91,7 +91,7 @@ Set **Urgency** column from `incident.service.id`:
 When the user filters to a **single PD#** (e.g. "show me #5793112 in today's list"), do **not** assume the first `list_incidents` row matches. Either:
 
 1. Filter the list where `String(incident.incident_number) == String(requested_pd#)`, or
-2. `get_incident` / `GET /incidents/{pd#}` and run the identity gate from [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md).
+2. `get_incident` / `GET /incidents/{pd#}` and run the identity gate from [pagerduty-identity](../dataops-pd-incident-analysis/references/pagerduty-identity.md).
 
 If zero or multiple matches, report clearly — do not enrich or link the wrong row.
 
@@ -193,7 +193,7 @@ Sort rows by Timestamp ascending unless the user asks for newest first.
 ## Do not
 
 - Search PagerDuty by service name string — always use service IDs `P7OFL7L` and/or `P3CUKVY`.
-- Match a user-supplied PD# to `list_incidents[0]` or `?incident_number=` — see [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md).
+- Match a user-supplied PD# to `list_incidents[0]` or `?incident_number=` — see [pagerduty-identity](../dataops-pd-incident-analysis/references/pagerduty-identity.md).
 - Invent workspace or run URLs — only use MCP results or job-page fallback from [reference.md](reference.md).
 - Set Team to `DataOps` — use `TBD` for Dag Change and unmatched titles.
 - Expose PagerDuty API tokens or MCP auth headers in the output.

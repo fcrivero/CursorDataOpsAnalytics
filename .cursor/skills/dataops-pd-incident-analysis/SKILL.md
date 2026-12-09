@@ -91,7 +91,7 @@ Always call `GetDynamicTools` before `CallDynamicTool` for MCP namespaces (Pager
 
 Shared config (services, title parsing, DBX): [reference.md](reference.md)
 
-**Incident identity (mandatory):** [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md) — identity gate before every fetch; never mutate without verified `incident_number` + UUID.
+**Incident identity (mandatory):** [pagerduty-identity.md](references/pagerduty-identity.md) — identity gate before every fetch; never mutate without verified `incident_number` + UUID.
 
 ## Input — look up one incident
 
@@ -212,7 +212,7 @@ Rules: [reference.md](reference.md#incident-assignee-resolved).
 
 ### Step 1-verify — Identity gate (MANDATORY before Step 1b+)
 
-Immediately after fetch, run checks from [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md):
+Immediately after fetch, run checks from [pagerduty-identity.md](references/pagerduty-identity.md):
 
 1. If user gave **PD#**: `String(incident_number) == String(expected_incident_number)`.
 2. If user gave **URL/UUID**: `id == expected_uuid`.
@@ -941,7 +941,7 @@ Required sections **in order** inside the code block:
 - For **multi-incident** lists, bundles, queues, and similar-incident search: use **High urgency only** (`P7OFL7L`) unless the user explicitly asks for Low urgency, both services, or names specific Low PD#s. Use **both** `P7OFL7L` and `P3CUKVY` only for **Step 1a** (alert URL → parent incident) or when the user explicitly widens scope.
 - Invent workspace or run URLs — use MCP `run_page_url` or [reference.md](reference.md#databricks-url-templates).
 - Use `incident_number` with `list_alerts_from_incident` — always pass the **verified UUID** from Step 1-verify.
-- Skip the identity gate or use `GET /incidents?incident_number=` — use path lookup `GET /incidents/{pd#}` per [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md).
+- Skip the identity gate or use `GET /incidents?incident_number=` — use path lookup `GET /incidents/{pd#}` per [pagerduty-identity](references/pagerduty-identity.md).
 - Reuse a UUID from chat context without re-verifying against the user's PD#.
 - Invent runbook URLs — only use PD alert, legacy PD summary note (URL regex), human notes, or Confluence search hits under [Data Pipelines](https://disney-enterprise.atlassian.net/wiki/spaces/ADSO/pages/192841195/Data+Pipelines).
 - Write ADINC RCA to Jira Comments or description — use General → Notes (`customfield_10253`) per [adinc-jira-notes.md](../adinc-jira-notes.md).

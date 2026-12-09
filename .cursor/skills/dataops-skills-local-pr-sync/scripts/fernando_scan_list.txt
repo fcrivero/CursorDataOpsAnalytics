@@ -1,0 +1,25 @@
+# Fernando — skills compared by `dataops skills` (local vs ads-dataenb-dataops-skills).
+# One folder name per line. Lines starting with # are ignored.
+# ADIA/Analytics are blocked separately in compare_dataops_skills.ps1.
+# Team skills (Dmytro triage, analyze-pd, jira-skrull-*, pagerduty-incident-identity, …) are NOT listed.
+
+# Publish → team repo (authored)
+dataops-pd-incident-analysis
+dataops-pd-long-run
+dataops-pd-incidents
+oncall-handoff-incidents
+jira-adinc-tickets
+jira-adinc-audit
+adinc-incident-html-report
+adinc-incident-insights-html
+adinc-teams-rca-chase
+confluence-adinc-history
+
+# SKRULL / reporting (authored)
+dataops-status-report
+dataops-skrull-leads-weekly
+jira-skrull-audit
+jira-skrull-tickets
+
+# Local Data Ops workflow (optional team PR)
+dataops-skills-local-pr-sync

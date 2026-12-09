@@ -1,4 +1,4 @@
-﻿# Copy selected skill folders from local junction into team repo clone (no delete of extra repo files).
+﻿# Copy selected skill folders from local junction into team repo clone.
 
 [CmdletBinding()]
 param(
@@ -13,19 +13,23 @@ $ErrorActionPreference = 'Stop'
 $repoSkillsRoot = Join-Path $RepoRoot 'ads-dataops-skills\skills'
 
 $AnalyticsExclude = @(
-    'adia-status-report',
-    'analytics-status-report',
-    'jira-adia-tickets',
-    'rds-query',
-    'analytics-scripts-sync'
+    'adia-status-report', 'analytics-status-report', 'jira-adia-tickets',
+    'rds-query', 'analytics-scripts-sync'
 )
+
+$ScanListFile = Join-Path $PSScriptRoot 'fernando_scan_list.txt'
+$allowed = @(Get-Content -LiteralPath $ScanListFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^\s*#' })
 
 $copied = @()
 $skipped = @()
 
 foreach ($name in $SkillNames) {
     if ($AnalyticsExclude -contains $name) {
-        $skipped += "$name (ADIA/Analytics — use analytics or personal repo, not ads-dataenb-dataops-skills)"
+        $skipped += "$name (ADIA/Analytics — not ads-dataenb-dataops-skills)"
+        continue
+    }
+    if ($allowed -notcontains $name) {
+        $skipped += "$name (not on Fernando scan list — add to fernando_scan_list.txt if intentional)"
         continue
     }
     $src = Join-Path $LocalRoot $name

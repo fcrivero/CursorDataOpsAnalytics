@@ -1,5 +1,5 @@
-﻿# Compare Data Ops / SKRULL / ADINC team skills: local junction vs ads-dataenb-dataops-skills (main).
-# Excludes only ADIA/Analytics skills (see $AnalyticsExclude). Output: JSON.
+﻿# Compare Fernando scan-list Data Ops skills: local vs ads-dataenb-dataops-skills (main).
+# Excludes ADIA/Analytics. Does NOT scan team-only repo skills (e.g. dataops-pd-triage).
 
 [CmdletBinding()]
 param(
@@ -11,7 +11,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Never scan or PR these (ADIA / Analytics — other repos).
 $AnalyticsExclude = @(
     'adia-status-report',
     'analytics-status-report',
@@ -20,29 +19,16 @@ $AnalyticsExclude = @(
     'analytics-scripts-sync'
 )
 
-$StandaloneDataOpsSkillNames = @(
-    'analyze-pd',
-    'pd-triage',
-    'runbook-lookup',
-    'pagerduty-incident-identity',
-    'confluence-adinc-history',
-    'pipeline-docs-audit'
-)
+$ScanListFile = Join-Path $PSScriptRoot 'fernando_scan_list.txt'
+if (-not (Test-Path -LiteralPath $ScanListFile)) {
+    throw "Missing scan list: $ScanListFile"
+}
+$scanNames = @(Get-Content -LiteralPath $ScanListFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^\s*#' })
 
-$ExcludeRelative = @(
-    '.env',
-    '.DS_Store'
-)
+$ExcludeRelative = @('.env', '.DS_Store')
 
 function Test-AnalyticsExcluded([string]$name) {
     return $AnalyticsExclude -contains $name
-}
-
-function Test-LocalDataOpsOrSkrullName([string]$name) {
-    if (Test-AnalyticsExcluded $name) { return $false }
-    if ($name -match '^(dataops-|jira-skrull-|jira-adinc-|adinc-|oncall-handoff)') { return $true }
-    if ($StandaloneDataOpsSkillNames -contains $name) { return $true }
-    return $false
 }
 
 function Test-ExcludedRelativePath([string]$rel) {
@@ -130,23 +116,11 @@ if (-not (Test-Path -LiteralPath $RepoRoot)) {
     if (-not $mainSha) { $repoWarnings += 'Could not read HEAD in repo clone.' }
 }
 
-$repoSkillNames = @()
-if (Test-Path -LiteralPath $repoSkillsRoot) {
-    $repoSkillNames = @(Get-ChildItem -LiteralPath $repoSkillsRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-}
-
-$localSkillNames = @()
-if (Test-Path -LiteralPath $LocalRoot) {
-    $localSkillNames = @(Get-ChildItem -LiteralPath $LocalRoot -Directory -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.Name } |
-        Where-Object { Test-LocalDataOpsOrSkrullName $_ })
-}
-
-$scanNames = @($repoSkillNames + $localSkillNames | Sort-Object -Unique | Where-Object { -not (Test-AnalyticsExcluded $_) })
-
 $skillResults = @()
 
 foreach ($name in $scanNames) {
+    if (Test-AnalyticsExcluded $name) { continue }
+
     $localDir = Join-Path $LocalRoot $name
     $repoDir = Join-Path $repoSkillsRoot $name
     $localExists = Test-Path -LiteralPath $localDir -PathType Container
@@ -156,8 +130,12 @@ foreach ($name in $scanNames) {
     $diff = $null
     $teamCommitsWarning = $null
 
-    if (-not $localExists -and $repoExists) {
+    if (-not $localExists -and -not $repoExists) {
+        $status = 'absent'
+    } elseif (-not $localExists -and $repoExists) {
+        # In scan list but no local folder — informational only, not a PR source
         $status = 'local_missing'
+        $diff = Compare-Directories $localDir $repoDir
     } elseif ($localExists -and -not $repoExists) {
         $status = 'new_local'
         $diff = Compare-Directories $localDir $repoDir
@@ -198,22 +176,24 @@ foreach ($a in $AnalyticsExclude) {
 }
 
 $report = [ordered]@{
-    generatedAtUtc      = (Get-Date).ToUniversalTime().ToString('o')
-    localRoot           = $LocalRoot
-    repoRoot            = $RepoRoot
-    repoSkillsPath      = $repoSkillsRoot
-    repoMainSha         = $mainSha
-    repoWarnings        = $repoWarnings
-    scanPolicy          = 'All skills under repo ads-dataops-skills/skills/ plus local folders matching Data Ops/SKRULL/ADINC names; excludes ADIA/Analytics only.'
-    analyticsExcluded   = $AnalyticsExclude
-    skillsScanned       = $scanNames.Count
-    skills              = $skillResults
-    analyticsSkipped    = $analyticsPresent
-    summary             = [ordered]@{
+    generatedAtUtc    = (Get-Date).ToUniversalTime().ToString('o')
+    localRoot         = $LocalRoot
+    repoRoot          = $RepoRoot
+    repoSkillsPath    = $repoSkillsRoot
+    repoMainSha       = $mainSha
+    repoWarnings      = $repoWarnings
+    scanPolicy        = 'Fernando scan list only (scripts/fernando_scan_list.txt). Team skills such as dataops-pd-triage are never scanned. ADIA/Analytics excluded.'
+    scanListPath      = $ScanListFile
+    analyticsExcluded = $AnalyticsExclude
+    skillsScanned     = $scanNames.Count
+    skills            = $skillResults
+    analyticsSkipped  = $analyticsPresent
+    summary           = [ordered]@{
         inSync       = @($skillResults | Where-Object { $_.status -eq 'in_sync' }).Count
         modified     = @($skillResults | Where-Object { $_.status -eq 'modified' }).Count
         newLocal     = @($skillResults | Where-Object { $_.status -eq 'new_local' }).Count
         localMissing = @($skillResults | Where-Object { $_.status -eq 'local_missing' }).Count
+        absent       = @($skillResults | Where-Object { $_.status -eq 'absent' }).Count
         selectable   = @($skillResults | Where-Object { $_.selectableForPr }).Count
     }
 }

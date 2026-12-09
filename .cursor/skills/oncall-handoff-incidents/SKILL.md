@@ -24,7 +24,7 @@ Produce a ready-to-paste handoff message summarizing every **open (triggered/ack
 
 Always call `GetMcpTools` before `CallMcpTool`.
 
-**Incident identity (mandatory for writes):** [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md) — verify each `incident_id` before `manage_incidents`; bulk reassign only uses UUIDs from Step 1 list rows or re-gated fetches.
+**Incident identity (mandatory for writes):** [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md) — verify each `incident_id` before `manage_incidents`; bulk reassign only uses UUIDs from Step 1 list rows or re-gated fetches.
 
 ## Configuration
 
@@ -103,7 +103,7 @@ If the **filtered** High-urgency list is empty, skip to the "No open incidents" 
 For each **High-urgency** incident in handoff scope, in parallel where possible:
 
 1. `get_incident` with the incident **`id` from the Step 1 row** (not a PD# from transcripts unless re-gated) → read `pending_actions`. If an entry has `type: "unacknowledge"`, record its `at` value as **Snoozed Until** (convert to PT). Otherwise Snoozed Until = `—`.
-2. **Assert** `get_incident` response `id` and `incident_number` match the Step 1 row — if not, skip enrichment for that row and flag mismatch (see [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md)).
+2. **Assert** `get_incident` response `id` and `incident_number` match the Step 1 row — if not, skip enrichment for that row and flag mismatch (see [pagerduty-identity](../dataops-pd-incident-analysis/references/pagerduty-identity.md)).
 3. `list_incident_notes` with the same **verified UUID** → take the most recent note (`content` + author + `created_at`). This is the **Latest Note** = current action being taken. If no notes, use `—`.
 
 Keep Latest Note concise — trim to ~120 chars and collapse newlines; note the timestamp/author only if it adds clarity.
@@ -304,7 +304,7 @@ When the user wants a copy/paste DM for the next oncall, use this format:
 - Skip the **Oncall activity log** search in Step 3 — it is mandatory every run.
 - Read transcripts from other days when mining context — restrict to the current day.
 - Reassign incidents without explicit **yes** from the user in a follow-up message.
-- Reassign or mutate PD using UUIDs from transcripts without identity gate — [pagerduty-incident-identity](../pagerduty-incident-identity/reference.md).
+- Reassign or mutate PD using UUIDs from transcripts without identity gate — [pagerduty-identity](../dataops-pd-incident-analysis/references/pagerduty-identity.md).
 - Call `AskQuestion` or `manage_incidents` in the **same turn** as the handoff output — handoff must render first with only plain text at the bottom.
 - Guess the next oncall — if `list_oncalls` is ambiguous, ask the user who to assign to.
 - Expose PagerDuty API tokens or MCP auth headers in the output.

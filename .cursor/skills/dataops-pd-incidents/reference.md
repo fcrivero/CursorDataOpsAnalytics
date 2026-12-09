@@ -1,6 +1,6 @@
 # Data Ops PD Incidents — Reference
 
-**PagerDuty identity (single-incident lookups):** [pagerduty-incident-identity/reference.md](../pagerduty-incident-identity/reference.md)
+**PagerDuty identity (single-incident lookups):** [pagerduty-identity.md](../dataops-pd-incident-analysis/references/pagerduty-identity.md)
 
 ## PagerDuty services
 | Name | ID | Urgency column |
