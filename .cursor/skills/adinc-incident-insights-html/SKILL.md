@@ -25,7 +25,7 @@ Optional `--leadership`: §0 / §0b from `INC_Monthly_Review_Template.md` at top
 | **JQL window** | `project = ADINC AND resolutiondate >= start AND resolutiondate < end+1 day` |
 | **Cohort axis** | **`resolutiondate`** = Jira **Done** / resolved transition — **not** End Date (`customfield_10453`), not `created` |
 | **Internal** | Description `EXTERNAL` ≠ `Y` |
-| **External** | `EXTERNAL: Y` — included in JQL, timing grid, **external fleet donut**; excluded from **internal** priority cards and internal fleet table |
+| **External** | `EXTERNAL: Y` — included in JQL, priority cards, fleet table, timing grid; **external fleet donut** only (paired with internal donut) |
 | **Jira date semantics** | See `~/.cursor/skills/adinc-jira-dates.md` |
 
 CLI: `--start` (default `2026-10-01`), `--end` or `--to-date`, `-o`, `--no-charts`, `--skip-deployments` (chart deployment line only), `--leadership`.
@@ -50,7 +50,11 @@ Parse `START_TIME`, `DETECT_TIME`, `MITIGATED_TIME`, `RESOLVED_TIME` from **Desc
 
 **Timing outliers (±2σ):** On **cohort** tickets with complete `*_TIME`. Exclude outside **mean ± 2σ** from headline means/medians and priority table **Incidents** column (per row when enabled).
 
-**Collapsible “Timing outliers”:** Unadjusted KPIs + full priority table + flagged ADINC list.
+**Timing headline cards:** **MTTD**, **MTTM**, and **MTTR** each show one **cohort mean** (all priorities present in JQL, tickets with complete `*_TIME`, ±2σ exclusion) — **not** per-priority splits on the cards. Per-priority detail is in the table below.
+
+**Priority timing table:** One row per **P1–P4** with incidents &gt; 0, then a **Total** row (means/medians match the three timing cards when outlier exclusion is on).
+
+**Collapsible “Timing outliers”:** Unadjusted KPIs + full priority table (incl. Total) + flagged ADINC list.
 
 ---
 
@@ -77,7 +81,7 @@ Authority: [Data Pipelines](https://disney-enterprise.atlassian.net/wiki/spaces/
 | **Title / summary / DAG** (even when `PIPELINE` is set) | **BI Linear** if `[AP][BI][DRR*]`, `[AP][BI][DRR-DHXP]`, `[AP][BI][Linear]`, or hints: `drr`, `dhxp`, `unified_cpm_linear`, `datg_digital`, … |
 | `Waiting for RCA` / empty / `NA` | Title brackets + heuristics, else label |
 
-**Fleet table / donuts / drill-down:** **One row (or slice) per report fleet label** from `resolve_report_fleet` — e.g. `ODS - Data Core`, `ODS - Metric`, `ADM - Targeting`, **BI Linear**, **BI Addressable**. **Do not** merge named Data Pipelines fleets into a synthetic **Other** bucket (removed top‑6 rollup).
+**Fleet table / donuts / drill-down:** **One row (or slice) per report fleet label** from `resolve_report_fleet` — e.g. `ODS - Data Core`, `ODS - Metric`, `ADM - Targeting`, **BI Linear**, **BI Addressable**. **Do not** merge named Data Pipelines fleets into a synthetic **Other** bucket (removed top‑6 rollup). Fleet table includes **P1–P4** count columns per fleet plus **All** totals row.
 
 **Drill-down JSON** (`fleet_detail.py`): **all JQL** tickets per fleet bucket under **By fleet / pipeline** (includes external).
 

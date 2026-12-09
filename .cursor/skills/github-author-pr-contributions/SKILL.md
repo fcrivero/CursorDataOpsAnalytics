@@ -1,48 +1,147 @@
 ---
 name: github-author-pr-contributions
 description: >-
-  AUTO-TRIGGER when the user asks to prepare, open, create, or push a GitHub PR
-  they authored (e.g. sync skills to ads-dataenb-dataops-skills, gh pr create), or
-  when the agent successfully runs gh pr create for Fernando. After the PR URL
-  exists, mandatory deploy-review-log Author row and APSW Confluence sync via
-  deploy-review-log-sync. Use with deploy-review-log-sync on merge follow-ups.
+  AUTO-TRIGGER for all Fernando GitHub PR work on github.com / github.twdcgrid.net:
+  (A) author — prepare/open/create/push/gh pr create → log Author + Confluence;
+  (B) reviewer — bare PR URL, review then approve, or already approved (text/image)
+  → gh review, deploy-review-log, suggested approval comment, optional gh approve;
+  (C) merge follow-up — update log to Merged. Always pr-review-log-sync same turn.
+  Not for bare PD# (dataops-pd-incident-analysis) or Azure DevOps PRs
+  (azuredevops-author-pr-contributions). Former pr-review-then-approve is merged here.
 disable-model-invocation: false
 ---
 
-# GitHub author PR — log + Confluence
+# GitHub PR contributions (author + reviewer)
 
-Runs **after** branch push and **`gh pr create`** (or when the user pastes a PR they just opened that the agent prepared in-thread).
+One skill for **GitHub** pull requests Fernando **authors** or **reviews**.  
+Companion: **`pr-review-log-sync`** (log + APSW Confluence). Sister: **`azuredevops-author-pr-contributions`** (ADO).
 
-Sister skills: **`deploy-review-log-sync`** (procedure), **`pr-review-then-approve`** (when Fernando **reviews** someone else’s PR).
+## Route first (mandatory)
 
-## Auto-start
+| Signal | Path |
+|--------|------|
+| “Open/create/push PR”, branch work + `gh pr create`, agent just created PR URL | **Path A — Author** |
+| Bare **GitHub PR URL**, “review”, “review then approve”, “thoughts on PR”, screenshot of **Approved** | **Path B — Reviewer** |
+| “Merged” / `mergedAt` on a PR already in log | **Path C — Merge update** (after A or B) |
+
+Do **not** route **PagerDuty** numbers/URLs here → **`dataops-pd-incident-analysis`**.
+
+**Log file:** `C:\Users\rivef104\AppData\Local\Cursor\AgentStores\cursor_agent_stores\t15944373-u320312924\files\deploy-review-log.md`  
+**Confluence:** `pr-review-log-sync` + personal store `confluence-apsw-sync.md` → [F.Rivero's Code Contributions](https://disney-enterprise.atlassian.net/wiki/spaces/APSW/folder/3221644493).
+
+---
+
+## Path A — Author
+
+### Auto-start
 
 | Trigger | Examples |
 |---------|----------|
-| Prepare / open PR | “open a PR”, “prepare the push to ads-dataenb-dataops-skills”, “create PR for this branch” |
-| Agent completes create | Agent returns a `github.twdcgrid.net/.../pull/{n}` link after `gh pr create` |
+| Prepare / open PR | “open a PR”, “create PR for this branch”, skills repo sync |
+| Agent completes create | `gh pr create` returns TWDC Grid PR URL in-thread |
 
-**Not** this skill: bare **review** URLs with no author intent → `pr-review-then-approve`.
+### Workflow
 
-## Workflow
+1. Git work user asked for (branch, commit, push, `gh pr create`) — commits only when user rules allow.
+2. `gh pr view` — title, author, url, head SHA, state.
+3. **`pr-review-log-sync`** — row: **Your role** = **Author**, **Status** = **Open**.
+4. Return PR URL + Confluence sync confirmation.
 
-1. Complete git work user asked for (branch, commit, push, `gh pr create`) — user rules on commits still apply.
-2. **`gh pr view`** — title, author, url, head SHA, state (for Purpose and Status).
-3. **`deploy-review-log-sync`** — append row:
+---
 
-   | Your role | **Author** |
-   | Status | **`Open`** — until merged |
+## Path B — Reviewer
 
-4. Return PR URL to user **with** Confluence sync confirmation.
+End-to-end: **fetch PR → review → log → Confluence → suggested comment → stop → approve only on explicit yes.**
 
-## Merge / close follow-up
+### Auto-start
 
-When the user says merged, or agent verifies `state: MERGED` via `gh pr view`:
+| Trigger | Examples |
+|---------|----------|
+| **Bare PR URL** | `https://github.twdcgrid.net/AdPlatformV2/.../pull/N` |
+| **URL + short line** | Link + “check this”, “thoughts?” |
+| **Explicit phrase** | “review then approve”, “review this PR” |
 
-1. Append or update row → **`Merged`** with merge date from `mergedAt`.
-2. Run **`deploy-review-log-sync`** again.
+### Already approved on GitHub (text or image)
+
+When Fernando **already approved** (or screenshot shows **APPROVED**), **do not** re-review or `gh pr review --approve` unless he asks.
+
+**Same turn:** optional `gh pr view` → update log **`Reviewed + approved (date)`** or **`Merged`** → **`pr-review-log-sync`** → one-line confirmation (no approve gate).
+
+### Prerequisites
+
+- **`gh`** authenticated; set `GH_HOST` for `github.twdcgrid.net` when needed.
+- **Approve mutates GitHub** — Path B Phase 3 only after explicit user yes.
+
+### Phase 1 — Ingest
+
+1. PR URL or `owner/repo` + number; set host.
+2. `gh pr view … --json number,title,state,url,author,isDraft,createdAt,mergedAt,commits,reviewRequests,reviews,statusCheckRollup,body`
+3. `gh pr diff` (summarize if huge).
+4. Merged/closed/draft → say so; no approve offer unless retrospective review only.
+
+### Jenkins — waive for SKRULL / AIDA
+
+Treat **`continuous-integration/jenkins/branch`** as **informational** for SKRULL/AIDA/skills/analytics PRs — note **waived** in check status; do not block approve on Jenkins alone unless user asks.
+
+### Phase 2 — Review (mandatory stop)
+
+1. **Summary** (purpose, not just files)
+2. **Strengths**
+3. **Risks / issues** (Critical / Important / Minor / Question)
+4. **Check status** (Scraap, CodeIQ, reviewers; Jenkins waive when applicable)
+5. **Suggested approval comment** — **always**, GitHub-ready block
+
+Append **`deploy-review-log.md`** row:
+
+| Column | Value |
+|--------|--------|
+| **Date** | Today |
+| **PR** | Link |
+| **Platform** | `GitHub` |
+| **AWS target** | `—` |
+| **Purpose** | One line |
+| **Submitted by** | Author login + name |
+| **Your role** | `Reviewer` (or `Author` if Fernando opened it) |
+| **Status** | `Reviewed — pending your approve` |
+
+Then **`pr-review-log-sync`** (same turn). **Stop and ask:**
+
+> Approve on GitHub? **`no`** / **`skip`** · **`yes`** + exact comment body · **`yes, use suggested`**
+
+### Phase 3 — Approve
+
+Only when user clearly approves **and** pasted body or **`yes, use suggested`**:
+
+```powershell
+$env:GH_HOST='github.twdcgrid.net'   # if applicable
+gh pr review <n> --repo owner/repo --approve --body @'
+<verbatim user or suggested comment>
+'@
+```
+
+Then: confirm APPROVED → update log **`Reviewed + approved (date)`** → **`pr-review-log-sync`**.
+
+### Reviewer edge cases
+
+- **Analytics + LAAP:** GitHub source review ≠ ADO deploy PRs — cite **`azuredevops-author-pr-contributions`** + **`ado-laap-pr-promotion-model.md`**; log ADO rows with DEV/QA/PRD.
+- Approve without body and without “use suggested” → show **Suggested approval comment** again, ask once.
+- Auth errors → report; do not loop auth.
+
+---
+
+## Path C — Merge / close (author or any)
+
+When user says merged or `gh pr view` shows `MERGED`:
+
+1. Update log → **`Merged`** + merge date.
+2. **`pr-review-log-sync`**.
+
+---
 
 ## What not to do
 
-- Do not finish a “PR prepared” turn without log + Confluence.
-- Do not use this skill for **Azure DevOps** author work (ADO is usually infra owned by others; log via `azure-devops-review` if Fernando reviews).
+- Finish author or review turn without **log + Confluence** when a contribution was recorded.
+- **`gh pr review --approve`** without Path B Phase 2 suggestion + explicit Phase 3 yes.
+- Skip log append after Path B Phase 2.
+- Use this skill for **Azure DevOps** PR URLs (`azuredevops-author-pr-contributions`).
+- Confuse GitHub PR URLs with **PD#** incident analysis.

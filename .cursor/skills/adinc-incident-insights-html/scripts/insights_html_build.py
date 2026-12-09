@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 from collections import defaultdict
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from dbx_incident_metrics import (
     aggregate_speed,
     detect_timing_outliers,
@@ -75,9 +75,12 @@ def esc(s) -> str:
 
 
 def pri_counts(issues: list[dict]) -> dict[str, int]:
+    """Count only explicit P1–P4 (matches timing-by-priority table; no default P3)."""
     c: dict[str, int] = defaultdict(int)
     for i in issues:
-        c[i.get("priority") or "P3"] += 1
+        p = i.get("priority") or ""
+        if p in ("P1", "P2", "P3", "P4"):
+            c[p] += 1
     return c
 
 
@@ -86,6 +89,20 @@ TIMING_PERIOD_NOTE = (
     "Ads Data &amp; BI started receiving data on 11/14 and then UAT continued for "
     "several days afterward. There were 8 separate issues found in the following days."
 )
+
+
+def timing_period_note_html(report_start: date | None, report_end: date | None) -> str:
+    """November 2026 ACP-launch caveat — only when the report window overlaps that month."""
+    if report_start is None or report_end is None:
+        return ""
+    nov_lo = date(2026, 11, 1)
+    nov_hi = date(2026, 11, 30)
+    if report_start > nov_hi or report_end < nov_lo:
+        return ""
+    return (
+        f'<p class="note" style="margin:0 0 10px;font-size:12px;line-height:1.45">'
+        f"{TIMING_PERIOD_NOTE}</p>\n"
+    )
 
 
 def priority_timing_table_rows(
@@ -101,6 +118,7 @@ def priority_timing_table_rows(
         else set()
     )
     rows = ""
+    total_n = 0
     for p in ("P1", "P2", "P3", "P4"):
         subset = [i for i in cohort if (i.get("priority") or "") == p]
         if not subset:
@@ -111,6 +129,7 @@ def priority_timing_table_rows(
             n_inc = sum(1 for i in subset if (i.get("key") or "") not in outlier_keys)
         else:
             n_inc = len(subset)
+        total_n += n_inc
         rows += f"""<tr><td><strong>{p}</strong></td>
           <td class="num">{n_inc}</td>
           <td class="num">{esc(fmt_duration_minutes(sp['mean_mttd']))}</td>
@@ -119,6 +138,17 @@ def priority_timing_table_rows(
           <td class="num">{esc(fmt_duration_minutes(sp['med_mttm']))}</td>
           <td class="num">{esc(fmt_duration_minutes(sp['mean_mttr']))}</td>
           <td class="num">{esc(fmt_duration_minutes(sp['med_mttr']))}</td></tr>\n"""
+    complete_all = [i for i in cohort if i["metrics_complete"]]
+    if complete_all:
+        tot = aggregate_speed(complete_all, timing_outliers=timing_outliers)
+        rows += f"""<tr class="tot"><td><strong>Total</strong></td>
+          <td class="num">{total_n}</td>
+          <td class="num">{esc(fmt_duration_minutes(tot['mean_mttd']))}</td>
+          <td class="num">{esc(fmt_duration_minutes(tot['med_mttd']))}</td>
+          <td class="num">{esc(fmt_duration_minutes(tot['mean_mttm']))}</td>
+          <td class="num">{esc(fmt_duration_minutes(tot['med_mttm']))}</td>
+          <td class="num">{esc(fmt_duration_minutes(tot['mean_mttr']))}</td>
+          <td class="num">{esc(fmt_duration_minutes(tot['med_mttr']))}</td></tr>\n"""
     return rows
 
 
@@ -169,8 +199,6 @@ def outliers_collapsible_section(
     if not keys:
         return ""
     sp_all = aggregate_speed(metric_issues, timing_outliers=None)
-    sp_p3 = aggregate_speed(metric_issues, "P3", timing_outliers=None)
-    sp_p4 = aggregate_speed(metric_issues, "P4", timing_outliers=None)
     pri_rows = priority_timing_table_rows(
         cohort, timing_outliers=None, exclude_outliers_from_incident_count=False
     )
@@ -182,12 +210,8 @@ def outliers_collapsible_section(
       <p class="note" style="margin:8px 0 10px;font-size:12px">Unadjusted view below (all incidents, no ±2σ exclusion).</p>
       <div class="cards c4">
         <div class="card"><div class="k">Mean time to detect</div><div class="n">{esc(fmt_duration_minutes(sp_all['mean_mttd']))}</div></div>
-        <div class="card"><div class="k">Mean time to mitigate</div>
-          <div class="split"><span><b>P3</b> {esc(fmt_duration_minutes(sp_p3['mean_mttm']))}</span>
-          <span><b>P4</b> {esc(fmt_duration_minutes(sp_p4['mean_mttm']))}</span></div></div>
-        <div class="card"><div class="k">Mean time to resolve</div>
-          <div class="split"><span><b>P3</b> {esc(fmt_duration_minutes(sp_p3['mean_mttr']))}</span>
-          <span><b>P4</b> {esc(fmt_duration_minutes(sp_p4['mean_mttr']))}</span></div></div>
+        <div class="card"><div class="k">Mean time to mitigate</div><div class="n">{esc(fmt_duration_minutes(sp_all['mean_mttm']))}</div></div>
+        <div class="card"><div class="k">Mean time to resolve</div><div class="n">{esc(fmt_duration_minutes(sp_all['mean_mttr']))}</div></div>
         <div class="card"><div class="k">RCA actions closed</div><div class="n">{esc(rca_display)}</div></div>
       </div>
       <div class="tbl" style="margin-top:12px"><table style="max-width:760px">
@@ -249,6 +273,10 @@ def leadership_rows(
     return body
 
 
+def _fleet_pri_count_cells(pc: dict[str, int]) -> str:
+    return "".join(f'<td class="num">{pc.get(p, 0)}</td>' for p in ("P1", "P2", "P3", "P4"))
+
+
 def fleet_table(cohort: list[dict]) -> tuple[str, str]:
     """One row per report fleet label (all JQL). Returns (table body, footnote HTML always empty)."""
     buckets = fleet_summary_buckets(cohort, internal_only=False)
@@ -267,8 +295,7 @@ def fleet_table(cohort: list[dict]) -> tuple[str, str]:
             f'<a href="#fleet-detail" class="inc fleet-link" data-fleet="{esc(slug)}">'
             f"<strong>{esc(fleet)}</strong></a></td>"
             f'<td class="num">{len(items)}</td>'
-            f'<td class="num">{pc.get("P3", 0)}</td>'
-            f'<td class="num">{pc.get("P4", 0)}</td>'
+            f"{_fleet_pri_count_cells(pc)}"
             f'<td class="num">{chg_y} / {chg_n}</td>'
             f'<td class="num">{fmt_duration_minutes(med_d) if med_d is not None else "—"}</td>'
             f'<td class="num">{fmt_duration_minutes(med_m) if med_m is not None else "—"}</td>'
@@ -279,8 +306,7 @@ def fleet_table(cohort: list[dict]) -> tuple[str, str]:
     rows += (
         f'<tr class="tot"><td><strong>All</strong></td>'
         f'<td class="num">{len(cohort)}</td>'
-        f'<td class="num">{pri_counts(cohort).get("P3", 0)}</td>'
-        f'<td class="num">{pri_counts(cohort).get("P4", 0)}</td>'
+        f"{_fleet_pri_count_cells(pri_counts(cohort))}"
         f'<td class="num">{sum(1 for i in cohort if i.get("change_induced"))} / '
         f'{sum(1 for i in cohort if not i.get("change_induced"))}</td>'
         f'<td class="num">{fmt_duration_minutes(tot["med_mttd"]) if tot["med_mttd"] is not None else "—"}</td>'
@@ -421,7 +447,7 @@ def leadership_block(
   <div class="tbl"><table>
     <thead><tr><th>Insight</th><th>Evidence</th><th>So what</th></tr></thead>
     <tbody>
-      {leadership_rows(internal, incomplete, timing_outliers)}
+      {leadership_rows(cohort, incomplete, timing_outliers)}
     </tbody>
   </table></div>
 
@@ -449,6 +475,8 @@ def build_html(
     change_failure_sub: str = "",
     rca: dict | None = None,
     charts_html: str = "",
+    report_start: date | None = None,
+    report_end_inclusive: date | None = None,
 ) -> str:
     enriched = [enrich_issue(i) for i in issues]
     cohort = enriched
@@ -468,8 +496,6 @@ def build_html(
     metric_issues = [i for i in cohort if i["metrics_complete"]]
     timing_outliers = detect_timing_outliers(metric_issues)
     spd_all = aggregate_speed(metric_issues, timing_outliers=timing_outliers)
-    spd_p3 = aggregate_speed(metric_issues, "P3", timing_outliers=timing_outliers)
-    spd_p4 = aggregate_speed(metric_issues, "P4", timing_outliers=timing_outliers)
 
     pri_table = priority_timing_table_rows(
         cohort,
@@ -554,15 +580,11 @@ def build_html(
   </div>
 
   <h2>Timing — mean, {esc(period_label)}</h2>
-  <p class="note" style="margin:0 0 10px;font-size:12px;line-height:1.45">{TIMING_PERIOD_NOTE}</p>
+  {timing_period_note_html(report_start, report_end_inclusive)}
   <div class="cards c4">
     <div class="card"><div class="k">Mean time to detect</div><div class="n">{esc(fmt_duration_minutes(spd_all['mean_mttd']))}</div></div>
-    <div class="card"><div class="k">Mean time to mitigate</div>
-      <div class="split"><span><b>P3</b> {esc(fmt_duration_minutes(spd_p3['mean_mttm']))}</span>
-      <span><b>P4</b> {esc(fmt_duration_minutes(spd_p4['mean_mttm']))}</span></div></div>
-    <div class="card"><div class="k">Mean time to resolve</div>
-      <div class="split"><span><b>P3</b> {esc(fmt_duration_minutes(spd_p3['mean_mttr']))}</span>
-      <span><b>P4</b> {esc(fmt_duration_minutes(spd_p4['mean_mttr']))}</span></div></div>
+    <div class="card"><div class="k">Mean time to mitigate</div><div class="n">{esc(fmt_duration_minutes(spd_all['mean_mttm']))}</div></div>
+    <div class="card"><div class="k">Mean time to resolve</div><div class="n">{esc(fmt_duration_minutes(spd_all['mean_mttr']))}</div></div>
     <div class="card"><div class="k">RCA actions closed</div><div class="n">{esc(rca_n)}</div></div>
   </div>
   <div class="tbl" style="margin-top:12px"><table style="max-width:760px">
@@ -573,7 +595,7 @@ def build_html(
   <h2>By fleet / pipeline</h2>
   <p class="sec-sub">All resolved ADINC in JQL · click a fleet to expand ticket detail (internal and external)</p>
   <div class="tbl"><table id="fleet-summary-table">
-    <thead><tr><th>Fleet</th><th class="num">Incidents</th><th class="num">P3</th><th class="num">P4</th><th class="num">Change-induced<br>yes / no</th><th class="num">Median<br>detect</th><th class="num">Median<br>mitigate</th><th class="num">Median<br>resolve</th></tr></thead>
+    <thead><tr><th>Fleet</th><th class="num">Incidents</th><th class="num">P1</th><th class="num">P2</th><th class="num">P3</th><th class="num">P4</th><th class="num">Change-induced<br>yes / no</th><th class="num">Median<br>detect</th><th class="num">Median<br>mitigate</th><th class="num">Median<br>resolve</th></tr></thead>
     <tbody>{fleet_rows_html}</tbody>
   </table></div>
 {fleet_other_note}

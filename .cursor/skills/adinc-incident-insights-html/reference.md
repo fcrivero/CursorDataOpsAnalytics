@@ -35,4 +35,4 @@ Cohort JQL: `resolutiondate` (Jira Done), not End Date.
 
 Interim deployments: `change_and_rca.FIXED_COMPLETED_DEPLOYMENTS` → charts + CFR denominator.
 
-Timing: ±2σ outlier exclusion on internal complete `*_TIME` for headline means; collapsible unadjusted view.
+Timing: ±2σ outlier exclusion on full cohort (internal + external) complete `*_TIME` for headline means; collapsible unadjusted view.

@@ -216,6 +216,8 @@ def main() -> int:
         change_failure_sub=dep_sub,
         rca=rca_stats,
         charts_html=charts_html,
+        report_start=start,
+        report_end_inclusive=end_inclusive,
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html_out, encoding="utf-8")

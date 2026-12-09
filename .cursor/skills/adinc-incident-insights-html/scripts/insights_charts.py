@@ -75,7 +75,9 @@ def bucket_by_month(issues: list[dict], start: date, end_inclusive: date) -> dic
 def pri_counts_dict(issues: list[dict]) -> dict[str, int]:
     c: dict[str, int] = defaultdict(int)
     for i in issues:
-        c[i.get("priority") or "P3"] += 1
+        p = i.get("priority") or ""
+        if p in PRI_STACK:
+            c[p] += 1
     return c
 
 
@@ -502,10 +504,18 @@ def _donut_paths(slices: list[tuple[float, str, str]]) -> str:
         x1i, y1i = cx + r_inner * math.cos(end), cy + r_inner * math.sin(end)
         x2i, y2i = cx + r_inner * math.cos(start), cy + r_inner * math.sin(start)
         large = 1 if angle > math.pi else 0
-        d = (
-            f"M{x1o:.1f},{y1o:.1f} A{r_outer},{r_outer} 0 {large} 1 {x2o:.1f},{y2o:.1f} "
-            f"L{x1i:.1f},{y1i:.1f} A{r_inner},{r_inner} 0 {large} 0 {x2i:.1f},{y2i:.1f} Z"
-        )
+        if frac >= 0.9999:
+            d = (
+                f"M{cx - r_outer:.1f},{cy:.1f} a{r_outer},{r_outer} 0 1 0 {2 * r_outer:.1f},0 "
+                f"a{r_outer},{r_outer} 0 1 0 {-2 * r_outer:.1f},0 Z "
+                f"M{cx - r_inner:.1f},{cy:.1f} a{r_inner},{r_inner} 0 1 1 {2 * r_inner:.1f},0 "
+                f"a{r_inner},{r_inner} 0 1 1 {-2 * r_inner:.1f},0 Z"
+            )
+        else:
+            d = (
+                f"M{x1o:.1f},{y1o:.1f} A{r_outer},{r_outer} 0 {large} 1 {x2o:.1f},{y2o:.1f} "
+                f"L{x1i:.1f},{y1i:.1f} A{r_inner},{r_inner} 0 {large} 0 {x2i:.1f},{y2i:.1f} Z"
+            )
         frag += f'<path d="{d}" fill="{color}" stroke="#fff" stroke-width="2"><title>{_esc(title)}</title></path>\n'
         mid = start + angle / 2
         lx = cx + (r_outer * 0.72) * math.cos(mid)
